@@ -10,6 +10,22 @@ $('roomStatus').textContent=room.status==='waiting'?'参加者募集中':room.st
 $('memberCount').textContent=`${state.members.length}/${room.max_players}人`;
 $('members').innerHTML='';for(const m of state.members){const row=el('div','member-item');if(m.picture_url){const img=el('img','avatar small');img.src=m.picture_url;row.append(img);}const name=el('span','',m.display_name);row.append(name);if(m.user_id===room.owner_id)row.append(el('span','owner-tag','OWNER'));$('members').append(row);}
 $('lobbyControls').classList.toggle('hidden',room.status!=='waiting'||!owner);
+$('taskSettings').classList.toggle('hidden',room.status!=='waiting'||!owner);
+const roomTasks=state.room_tasks||[];
+$('taskSettingCount').textContent=roomTasks.filter(t=>t.enabled).length+'件有効';
+$('roomTaskList').innerHTML='';
+for(const task of roomTasks){
+ const row=el('div','task-item');
+ const label=el('label','task-setting-label');
+ const toggle=el('input','task-toggle');toggle.type='checkbox';toggle.checked=!!task.enabled;
+ toggle.onchange=async()=>{try{await api(`/api/rooms/${code}/tasks/${task.id}`,{method:'PATCH',body:JSON.stringify({enabled:toggle.checked})});await load();note('タスク設定を更新しました。');}catch(e){toggle.checked=!toggle.checked;note(e.message,true);}};
+ label.append(toggle,el('span','',task.name));
+ const del=el('button','button tiny-button danger','削除');
+ del.onclick=async()=>{if(!confirm('「'+task.name+'」を削除しますか？'))return;try{await api(`/api/rooms/${code}/tasks/${task.id}`,{method:'DELETE'});await load();note('タスクを削除しました。');}catch(e){note(e.message,true);}};
+ row.append(label,del);$('roomTaskList').append(row);
+}
+const activeTasks=roomTasks.filter(t=>t.enabled).length;
+$('taskSettingHint').textContent=activeTasks<3?'ゲーム開始には有効なタスクがあと'+(3-activeTasks)+'種類必要です。':'ゲーム開始できます。';
 $('gamePanel').classList.toggle('hidden',!session||session.status==='waiting');
 $('endGame').classList.toggle('hidden',!owner||!session||session.status!=='running');
 if(session){$('phasePill').textContent=session.status==='finished'?'終了':session.meeting_end_at?'会議中':'進行中';$('roleCard').innerHTML='';if(me){$('roleCard').append(el('div','role-label','あなたの役職'));$('roleCard').append(el('div','role-name',me.role==='imposter'?'チンポスター':'アナルー'));if(me.role==='imposter'&&me.imposter_teammates?.length)$('roleCard').append(el('p','muted','仲間：'+me.imposter_teammates.join('、')));if(!me.alive)$('roleCard').append(el('p','dead-label','あなたは脱落しています'));}
@@ -24,6 +40,8 @@ if(session.kill_notify_at){const t=new Date(session.kill_notify_at);$('taskProgr
 $('events').innerHTML='';for(const e of state.events||[]){const item=el('div','event-item');item.append(el('p','',e.message));if(e.created_at)item.append(el('small','',new Date(e.created_at).toLocaleString('ja-JP')));$('events').append(item);}if(!state.events?.length)$('events').append(el('p','muted','まだログはありません。'));
 }
 async function load(){try{state=await api(`/api/rooms/${code}/state`);render();}catch(e){note(e.message,true);}}
+$('addRoomTask').onclick=async()=>{const input=$('newRoomTask');const name=input.value.trim();if(!name){note('タスク名を入力してください。',true);return;}try{await api(`/api/rooms/${code}/tasks`,{method:'POST',body:JSON.stringify({name})});input.value='';await load();note('タスクを追加しました。');}catch(e){note(e.message,true);}};
+$('newRoomTask').addEventListener('keydown',e=>{if(e.key==='Enter')$('addRoomTask').click();});
 $('startGame').onclick=async()=>{const n=Number($('imposterCount').value);if(!confirm(`${n}人のチンポスターでゲームを開始しますか？`))return;await act(`/api/rooms/${code}/start`,{imposter_count:n});};
 $('endGame').onclick=async()=>{if(confirm('ゲームを終了しますか？'))await act(`/api/rooms/${code}/end`);};
 $('leaveRoom').onclick=async()=>{if(!confirm('ルームから退出しますか？'))return;try{await api(`/api/rooms/${code}/leave`,{method:'POST'});location.href='/home';}catch(e){note(e.message,true);}};
