@@ -150,7 +150,7 @@ def normalized_notification_preferences(raw: dict | None) -> dict:
     return values
 
 
-async def send_push_to_users(user_ids: list[str], category: str, title: str, body: str, url: str = "/home") -> None:
+async def send_push_to_users(user_ids: list[str], category: str, title: str, body: str, url: str = "/home", force: bool = False) -> None:
     if not (VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY and user_ids):
         return
     try:
@@ -164,7 +164,7 @@ async def send_push_to_users(user_ids: list[str], category: str, title: str, bod
     payload = json.dumps({"title": title, "body": body, "url": url}, ensure_ascii=False)
     async def deliver(subscription: dict) -> None:
         preferences = prefs_by_user.get(subscription["user_id"], dict(NOTIFICATION_DEFAULTS))
-        if not preferences.get(category, False):
+        if not force and not preferences.get(category, False):
             return
         info = {"endpoint": subscription["endpoint"], "keys": {"p256dh": subscription["p256dh"], "auth": subscription["auth"]}}
         try:
@@ -462,7 +462,7 @@ async def test_notification(user: dict = Depends(require_user)):
     rows = db().table("push_subscriptions").select("id,user_id,endpoint,p256dh,auth").eq("user_id", user["id"]).execute().data or []
     if not rows:
         raise HTTPException(409, "この端末の通知が有効になっていません。")
-    await send_push_to_users([user["id"]], "personal", "AmongGayの通知テスト", "プッシュ通知が正常に届きました。", "/home")
+    await send_push_to_users([user["id"]], "personal", "AmongGayの通知テスト", "プッシュ通知が正常に届きました。", "/home", force=True)
     return {"ok": True}
 
 
@@ -536,6 +536,7 @@ async def join_room(code: str, user: dict = Depends(require_user)):
             add_event(room["id"], f"{user['display_name']}が観戦者として参加しました。")
         else:
             add_event(room["id"], f"{user['display_name']}が参加しました。")
+        await send_room_push(room["id"], "room_activity", "ルーム参加", f"{user['display_name']}が参加しました。", f"/rooms/{room['room_code']}")
     return {"ok": True, "room_code": room["room_code"], "spectator": room["status"] == "running" and not existing}
 
 
@@ -556,6 +557,7 @@ async def leave_room(code: str, user: dict = Depends(require_user)):
                     "kill_notify_at": None, "updated_at": now_utc().isoformat(),
                 }).eq("id", session["id"]).execute()
             add_event(room["id"], "ルーム管理者がルームを閉鎖しました。")
+            await send_room_push(room["id"], "room_activity", "ルーム閉鎖", f"ルーム {room['room_code']} が閉鎖されました。", "/home")
         else:
             # A player leaving during a game is treated as eliminated, so they
             # cannot remain counted as alive for victory checks.
@@ -564,6 +566,7 @@ async def leave_room(code: str, user: dict = Depends(require_user)):
                 db().table("players").update({"vote": None}).eq("room_id", room["id"]).eq("vote", user["id"]).execute()
             db().table("room_members").delete().eq("id", member["id"]).execute()
             add_event(room["id"], f"{user['display_name']}が退出しました。")
+            await send_room_push(room["id"], "room_activity", "ルーム退出", f"{user['display_name']}が退出しました。", f"/rooms/{room['room_code']}")
             if session and session.get("status") == "running":
                 won, message = check_win(room)
                 if won:
