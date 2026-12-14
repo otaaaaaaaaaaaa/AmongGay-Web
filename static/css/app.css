@@ -5,3 +5,6 @@
 .brand{display:inline-flex;align-items:center;gap:8px}.brand-icon{width:30px;height:30px;object-fit:cover;border-radius:50%;flex:none}.brand span{margin-left:0}
 
 .user-mini{min-width:0;max-width:55%;overflow:hidden}.user-mini .avatar.small{display:block;width:32px;height:32px;min-width:32px;aspect-ratio:1;object-fit:cover;object-position:center;border-radius:50%;border:1px solid #ffffff26;background:#34394c;flex:0 0 32px}.user-mini span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+
+/* Profile icon: slightly zoom the photo itself so the avatar fills its circular frame. */
+.user-mini .avatar.small{transform:scale(1.18);clip-path:circle(50%);}
