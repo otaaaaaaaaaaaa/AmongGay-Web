@@ -185,6 +185,20 @@ class SabotageBody(BaseModel):
 
 @app.get("/health")
 async def health():
+    missing = []
+    if not (LINE_CHANNEL_ID and LINE_CHANNEL_SECRET and LINE_REDIRECT_URI):
+        missing.append("LINE Login")
+    if not (SUPABASE_URL and SUPABASE_KEY and supabase is not None):
+        missing.append("Supabase")
+    if not SESSION_SECRET:
+        missing.append("SESSION_SECRET")
+    if missing:
+        raise HTTPException(503, "未設定の環境変数・サービス: " + ", ".join(missing))
+    try:
+        db().table("users").select("id").limit(1).execute()
+    except Exception:
+        log.exception("health check: Supabase connection failed")
+        raise HTTPException(503, "Supabaseに接続できません。")
     return {"status": "ok", "service": "AmongGay-Web"}
 
 
@@ -363,15 +377,29 @@ async def leave_room(code: str, user: dict = Depends(require_user)):
     member = get_member(room["id"], user["id"])
     if not member:
         return {"ok": True}
-    if room["owner_id"] == user["id"]:
-        db().table("rooms").update({"status": "closed"}).eq("id", room["id"]).execute()
+    async with room_lock(room["id"]):
         session = game_session(room["id"])
-        if session:
-            db().table("game_sessions").update({"status": "finished", "phase": "finished"}).eq("id", session["id"]).execute()
-        add_event(room["id"], "ルーム管理者がルームを閉鎖しました。")
-    else:
-        db().table("room_members").delete().eq("id", member["id"]).execute()
-        add_event(room["id"], f"{user['display_name']}が退出しました。")
+        if room["owner_id"] == user["id"]:
+            db().table("rooms").update({"status": "closed"}).eq("id", room["id"]).execute()
+            if session and session.get("status") == "running":
+                db().table("game_sessions").update({
+                    "status": "finished", "phase": "finished",
+                    "meeting_end_at": None, "sabotage_end_at": None,
+                    "kill_notify_at": None, "updated_at": now_utc().isoformat(),
+                }).eq("id", session["id"]).execute()
+            add_event(room["id"], "ルーム管理者がルームを閉鎖しました。")
+        else:
+            # A player leaving during a game is treated as eliminated, so they
+            # cannot remain counted as alive for victory checks.
+            if session and session.get("status") == "running":
+                db().table("players").update({"alive": False, "vote": None}).eq("room_id", room["id"]).eq("user_id", user["id"]).execute()
+                db().table("players").update({"vote": None}).eq("room_id", room["id"]).eq("vote", user["id"]).execute()
+            db().table("room_members").delete().eq("id", member["id"]).execute()
+            add_event(room["id"], f"{user['display_name']}が退出しました。")
+            if session and session.get("status") == "running":
+                won, message = check_win(room)
+                if won:
+                    await finish_game(room, message)
     await broadcast(room["room_code"])
     return {"ok": True}
 
@@ -537,6 +565,8 @@ async def kill_player(code: str, body: KillBody, user: dict = Depends(require_us
             raise HTTPException(409, "会議中は殺害できません。")
         if session.get("kill_notify_at"):
             raise HTTPException(409, "殺害のクールタイム中です。")
+        if session.get("sabotage_end_at"):
+            raise HTTPException(409, "サボタージュ発生中は実行できません。")
         actor = db().table("players").select("*").eq("room_id", room["id"]).eq("user_id", user["id"]).maybe_single().execute().data
         target = db().table("players").select("*").eq("room_id", room["id"]).eq("user_id", body.target_user_id).maybe_single().execute().data
         if not actor or actor.get("role") != "imposter" or not actor.get("alive"):
@@ -561,6 +591,8 @@ async def start_meeting(code: str, user: dict = Depends(require_user)):
             raise HTTPException(409, "ゲーム中ではありません。")
         if session.get("meeting_end_at"):
             raise HTTPException(409, "会議はすでに進行中です。")
+        if session.get("kill_notify_at") or session.get("sabotage_end_at"):
+            raise HTTPException(409, "脱落通知待ち、またはサボタージュ発生中は会議を開始できません。")
         player = db().table("players").select("*").eq("room_id", room["id"]).eq("user_id", user["id"]).maybe_single().execute().data
         alive_count = db().table("players").select("id", count="exact").eq("room_id", room["id"]).eq("alive", True).execute().count or 0
         if not player or not player.get("alive") or alive_count < 2:
@@ -647,6 +679,8 @@ async def start_sabotage(code: str, body: SabotageBody, user: dict = Depends(req
             raise HTTPException(409, "会議中は利用できません。")
         if session.get("sabotage_end_at"):
             raise HTTPException(409, "すでにサボタージュが発生しています。")
+        if session.get("kill_notify_at"):
+            raise HTTPException(409, "脱落通知待ちの間はサボタージュを開始できません。")
         actor = db().table("players").select("*").eq("room_id", room["id"]).eq("user_id", user["id"]).maybe_single().execute().data
         if not actor or actor.get("role") != "imposter" or not actor.get("alive"):
             raise HTTPException(403, "生存中のインポスターのみ実行できます。")
@@ -665,6 +699,8 @@ async def resolve_sabotage(code: str, user: dict = Depends(require_user)):
         session = game_session(room["id"])
         if not session or session["status"] != "running" or not session.get("sabotage_end_at"):
             raise HTTPException(409, "サボタージュは発生していません。")
+        if session.get("meeting_end_at"):
+            raise HTTPException(409, "会議中は対処できません。")
         player = db().table("players").select("*").eq("room_id", room["id"]).eq("user_id", user["id"]).maybe_single().execute().data
         if not player or not player.get("alive"):
             raise HTTPException(403, "生存プレイヤーのみ対処できます。")
