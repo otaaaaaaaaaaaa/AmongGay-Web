@@ -206,13 +206,13 @@ async def health():
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request):
     user = session_user(request)
-    return templates.TemplateResponse("index.html", {"request": request, "user": user, "admin": user_is_admin(user) if user else False})
+    return templates.TemplateResponse(request=request, name="index.html", context={"request": request, "user": user, "admin": user_is_admin(user) if user else False})
 
 
 @app.get("/home", response_class=HTMLResponse)
 async def home(request: Request):
     user = require_user(request)
-    return templates.TemplateResponse("home.html", {"request": request, "user": user, "admin": user_is_admin(user)})
+    return templates.TemplateResponse(request=request, name="home.html", context={"request": request, "user": user, "admin": user_is_admin(user)})
 
 
 @app.get("/rooms/{code}", response_class=HTMLResponse)
@@ -220,7 +220,7 @@ async def room_page(request: Request, code: str):
     user = require_user(request)
     room = get_room(code)
     require_member(room, user)
-    return templates.TemplateResponse("room.html", {"request": request, "user": user, "room_code": room["room_code"], "admin": user_is_admin(user)})
+    return templates.TemplateResponse(request=request, name="room.html", context={"request": request, "user": user, "room_code": room["room_code"], "admin": user_is_admin(user)})
 
 
 @app.get("/admin", response_class=HTMLResponse)
@@ -228,7 +228,7 @@ async def admin_page(request: Request):
     user = session_user(request)
     if not user or not user_is_admin(user):
         raise HTTPException(403, "管理者のみ利用できます。")
-    return templates.TemplateResponse("admin.html", {"request": request, "user": user})
+    return templates.TemplateResponse(request=request, name="admin.html", context={"request": request, "user": user})
 
 
 @app.get("/auth/login")
