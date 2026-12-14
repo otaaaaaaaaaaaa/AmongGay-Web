@@ -184,6 +184,14 @@ class SabotageBody(BaseModel):
     text: str = Field(min_length=1, max_length=200)
 
 
+class RoomTaskBody(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+
+
+class RoomTaskUpdateBody(BaseModel):
+    enabled: bool
+
+
 @app.get("/health")
 async def health():
     missing = []
@@ -347,6 +355,12 @@ async def create_room(body: CreateRoomBody, user: dict = Depends(require_user)):
             inserted = db().table("rooms").insert({"room_code": code, "owner_id": user["id"], "status": "waiting", "max_players": body.max_players}).execute().data
             room = inserted[0]
             db().table("room_members").insert({"room_id": room["id"], "user_id": user["id"], "member_role": "owner"}).execute()
+            templates = db().table("task_catalog").select("name,enabled").eq("enabled", True).execute().data or []
+            if templates:
+                db().table("room_tasks").insert([
+                    {"room_id": room["id"], "name": item["name"], "enabled": True}
+                    for item in templates if item.get("name")
+                ]).execute()
             add_event(room["id"], f"{user['display_name']}がルームを作成しました。")
             return {"room": room}
         except Exception as exc:
@@ -425,7 +439,8 @@ def safe_game_state(room: dict, user: dict) -> dict:
     me = next((p for p in players if p["user_id"] == user["id"]), None)
     events = db().table("game_events").select("event_type,message,created_at").eq("room_id", room["id"]).order("created_at", desc=True).limit(12).execute().data or []
     public_players = [{"user_id": p["user_id"], "display_name": p["display_name"], "alive": p["alive"], "has_voted": bool(p.get("vote"))} for p in players]
-    state = {"room": {"room_code": room["room_code"], "status": room["status"], "owner_id": room["owner_id"], "max_players": room["max_players"]}, "members": room_players(room["id"]), "players": public_players, "events": list(reversed(events)), "session": None}
+    room_tasks = db().table("room_tasks").select("id,name,enabled").eq("room_id", room["id"]).order("created_at").execute().data or []
+    state = {"room": {"room_code": room["room_code"], "status": room["status"], "owner_id": room["owner_id"], "max_players": room["max_players"]}, "members": room_players(room["id"]), "players": public_players, "events": list(reversed(events)), "room_tasks": room_tasks, "session": None}
     if session:
         state["session"] = {k: session.get(k) for k in ["status", "phase", "imposter_count", "total_tasks", "completed_tasks", "meeting_end_at", "sabotage_text", "sabotage_end_at", "kill_notify_at"]}
     if me:
@@ -444,6 +459,56 @@ async def room_state(code: str, user: dict = Depends(require_user)):
     return safe_game_state(room, user)
 
 
+@app.post("/api/rooms/{code}/tasks")
+async def add_room_task(code: str, body: RoomTaskBody, user: dict = Depends(require_user)):
+    room = get_room(code)
+    require_member(room, user)
+    if not is_room_owner(room, user):
+        raise HTTPException(403, "ルーム管理者のみタスクを編集できます。")
+    if room["status"] != "waiting":
+        raise HTTPException(409, "ゲーム開始後はタスクを変更できません。")
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(400, "タスク名を入力してください。")
+    try:
+        row = db().table("room_tasks").insert({"room_id": room["id"], "name": name, "enabled": True}).execute().data[0]
+    except Exception as exc:
+        log.exception("room task insert failed")
+        raise HTTPException(409, "同じ名前のタスクがすでに登録されているか、保存に失敗しました。") from exc
+    await broadcast(room["room_code"])
+    return {"task": row}
+
+
+@app.patch("/api/rooms/{code}/tasks/{task_id}")
+async def update_room_task(code: str, task_id: str, body: RoomTaskUpdateBody, user: dict = Depends(require_user)):
+    room = get_room(code)
+    require_member(room, user)
+    if not is_room_owner(room, user):
+        raise HTTPException(403, "ルーム管理者のみタスクを編集できます。")
+    if room["status"] != "waiting":
+        raise HTTPException(409, "ゲーム開始後はタスクを変更できません。")
+    result = db().table("room_tasks").update({"enabled": body.enabled}).eq("id", task_id).eq("room_id", room["id"]).execute().data
+    if not result:
+        raise HTTPException(404, "タスクが見つかりません。")
+    await broadcast(room["room_code"])
+    return {"ok": True}
+
+
+@app.delete("/api/rooms/{code}/tasks/{task_id}")
+async def delete_room_task(code: str, task_id: str, user: dict = Depends(require_user)):
+    room = get_room(code)
+    require_member(room, user)
+    if not is_room_owner(room, user):
+        raise HTTPException(403, "ルーム管理者のみタスクを編集できます。")
+    if room["status"] != "waiting":
+        raise HTTPException(409, "ゲーム開始後はタスクを変更できません。")
+    result = db().table("room_tasks").delete().eq("id", task_id).eq("room_id", room["id"]).execute().data
+    if not result:
+        raise HTTPException(404, "タスクが見つかりません。")
+    await broadcast(room["room_code"])
+    return {"ok": True}
+
+
 @app.post("/api/rooms/{code}/start")
 async def start_game(code: str, body: StartBody, user: dict = Depends(require_user)):
     room = get_room(code)
@@ -458,10 +523,10 @@ async def start_game(code: str, body: StartBody, user: dict = Depends(require_us
             raise HTTPException(400, "ゲーム開始には3人以上必要です。")
         if body.imposter_count >= len(members):
             raise HTTPException(400, "インポスター人数は参加者数未満にしてください。")
-        enabled = db().table("task_catalog").select("name").eq("enabled", True).execute().data or []
+        enabled = db().table("room_tasks").select("name").eq("room_id", room["id"]).eq("enabled", True).execute().data or []
         task_names = [x["name"] for x in enabled if x.get("name")]
         if len(task_names) < 3:
-            raise HTTPException(400, "Supabaseのtask_catalogに有効なタスクを3種類以上登録してください。")
+            raise HTTPException(400, f"このルームで有効なタスクが{len(task_names)}種類しかありません。3種類以上登録してください。")
         imposters = set(random.sample([m["user_id"] for m in members], body.imposter_count))
         player_rows = []
         crew_count = len(members) - body.imposter_count
