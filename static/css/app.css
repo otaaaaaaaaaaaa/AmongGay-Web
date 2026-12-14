@@ -8,3 +8,5 @@
 
 /* Profile icon: slightly zoom the photo itself so the avatar fills its circular frame. */
 .user-mini .avatar.small{transform:scale(1.18);clip-path:circle(50%);}
+
+.notification-options{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}.notification-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.notification-grid label{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text)}.notification-grid input{width:18px;height:18px;min-width:18px;margin:0;accent-color:var(--accent)}#notificationPanel .join-row{margin-top:12px}#notificationPanel .join-row .button{flex:1;min-width:0}

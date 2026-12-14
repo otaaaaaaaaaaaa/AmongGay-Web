@@ -15,12 +15,13 @@ from urllib.parse import urlencode
 import httpx
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 from supabase import create_client, Client
+from pywebpush import webpush, WebPushException
 
 load_dotenv()
 logging.basicConfig(level=logging.INFO)
@@ -43,6 +44,11 @@ SESSION_SECRET_CONFIGURED = bool(SESSION_SECRET)
 ADMIN_LINE_USER_ID = os.getenv("ADMIN_LINE_USER_ID", "").strip()
 APP_BASE_URL = os.getenv("APP_BASE_URL", "").strip()
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true").lower() == "true"
+VAPID_PUBLIC_KEY = os.getenv("VAPID_PUBLIC_KEY", "").strip()
+VAPID_PRIVATE_KEY = os.getenv("VAPID_PRIVATE_KEY", "").strip()
+VAPID_SUBJECT = os.getenv("VAPID_SUBJECT", APP_BASE_URL or "https://amonggay-web-j9b9.onrender.com").strip()
+NOTIFICATION_DEFAULTS = {"game_start": True, "game_end": True, "meeting_start": True, "vote_result": True, "death": True, "personal": True, "room_activity": False, "sabotage": True}
+NOTIFICATION_LABELS = {"game_start": "ゲーム開始", "game_end": "ゲーム終了", "meeting_start": "会議開始", "vote_result": "投票結果", "death": "死亡・追放", "personal": "自分に関係する通知", "room_activity": "ルーム参加・退出", "sabotage": "サボタージュ"}
 
 if not SESSION_SECRET:
     # Local startup convenience only. Set a stable secret in Render before deployment.
@@ -135,6 +141,65 @@ def add_event(room_id: str, message: str, event_type: str = "info") -> None:
     db().table("game_events").insert({"room_id": room_id, "event_type": event_type, "message": message}).execute()
 
 
+def normalized_notification_preferences(raw: dict | None) -> dict:
+    values = dict(NOTIFICATION_DEFAULTS)
+    if isinstance(raw, dict):
+        for key in NOTIFICATION_DEFAULTS:
+            if isinstance(raw.get(key), bool):
+                values[key] = raw[key]
+    return values
+
+
+async def send_push_to_users(user_ids: list[str], category: str, title: str, body: str, url: str = "/home") -> None:
+    if not (VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY and user_ids):
+        return
+    try:
+        pref_rows = db().table("notification_preferences").select("user_id,preferences").in_("user_id", user_ids).execute().data or []
+        prefs_by_user = {row["user_id"]: normalized_notification_preferences(row.get("preferences")) for row in pref_rows}
+        subscriptions = db().table("push_subscriptions").select("id,user_id,endpoint,p256dh,auth").in_("user_id", user_ids).execute().data or []
+    except Exception:
+        log.exception("push notification lookup failed")
+        return
+
+    payload = json.dumps({"title": title, "body": body, "url": url}, ensure_ascii=False)
+    async def deliver(subscription: dict) -> None:
+        preferences = prefs_by_user.get(subscription["user_id"], dict(NOTIFICATION_DEFAULTS))
+        if not preferences.get(category, False):
+            return
+        info = {"endpoint": subscription["endpoint"], "keys": {"p256dh": subscription["p256dh"], "auth": subscription["auth"]}}
+        try:
+            await asyncio.to_thread(
+                webpush,
+                subscription_info=info,
+                data=payload,
+                vapid_private_key=VAPID_PRIVATE_KEY,
+                vapid_claims={"sub": VAPID_SUBJECT},
+                ttl=3600,
+            )
+        except WebPushException as exc:
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            if status in (404, 410):
+                try:
+                    db().table("push_subscriptions").delete().eq("id", subscription["id"]).execute()
+                except Exception:
+                    log.exception("stale push subscription cleanup failed")
+            else:
+                log.warning("web push delivery failed (status=%s)", status)
+        except Exception:
+            log.exception("web push delivery failed")
+
+    await asyncio.gather(*(deliver(item) for item in subscriptions))
+
+
+async def send_room_push(room_id: str, category: str, title: str, body: str, url: str = "/home") -> None:
+    try:
+        members = db().table("room_members").select("user_id").eq("room_id", room_id).execute().data or []
+        user_ids = list(dict.fromkeys(item["user_id"] for item in members if item.get("user_id")))
+        await send_push_to_users(user_ids, category, title, body, url)
+    except Exception:
+        log.exception("room push notification failed")
+
+
 async def broadcast(room_code: str, message: dict | None = None) -> None:
     # Clients also refresh state on a short interval, so an instance restart is recoverable.
     await WSManager.broadcast(room_code, message or {"type": "refresh"})
@@ -190,6 +255,19 @@ class RoomTaskBody(BaseModel):
 
 class RoomTaskUpdateBody(BaseModel):
     enabled: bool
+
+
+class PushSubscriptionBody(BaseModel):
+    endpoint: str = Field(min_length=1, max_length=2048)
+    keys: dict[str, str]
+
+
+class PushUnsubscribeBody(BaseModel):
+    endpoint: str = Field(min_length=1, max_length=2048)
+
+
+class NotificationSettingsBody(BaseModel):
+    preferences: dict[str, bool]
 
 
 @app.get("/health")
@@ -333,6 +411,59 @@ async def auth_logout():
 @app.get("/api/me")
 async def api_me(user: dict = Depends(require_user)):
     return {"user": user, "is_admin": user_is_admin(user)}
+
+
+@app.get("/api/notifications/config")
+async def notification_config(user: dict = Depends(require_user)):
+    return {"public_key": VAPID_PUBLIC_KEY, "configured": bool(VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY)}
+
+
+@app.get("/api/notifications/settings")
+async def get_notification_settings(user: dict = Depends(require_user)):
+    row = db().table("notification_preferences").select("preferences").eq("user_id", user["id"]).maybe_single().execute().data
+    return {"preferences": normalized_notification_preferences(row.get("preferences") if row else None)}
+
+
+@app.put("/api/notifications/settings")
+async def update_notification_settings(body: NotificationSettingsBody, user: dict = Depends(require_user)):
+    preferences = normalized_notification_preferences(body.preferences)
+    db().table("notification_preferences").upsert({
+        "user_id": user["id"], "preferences": preferences, "updated_at": now_utc().isoformat()
+    }, on_conflict="user_id").execute()
+    return {"ok": True, "preferences": preferences}
+
+
+@app.post("/api/notifications/subscribe")
+async def subscribe_notifications(body: PushSubscriptionBody, user: dict = Depends(require_user)):
+    if not (VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY):
+        raise HTTPException(503, "プッシュ通知のサーバー設定が完了していません。")
+    if not body.endpoint.startswith("https://"):
+        raise HTTPException(400, "通知先URLが不正です。")
+    p256dh, auth = body.keys.get("p256dh"), body.keys.get("auth")
+    if not p256dh or not auth:
+        raise HTTPException(400, "通知の暗号化情報が不足しています。")
+    db().table("push_subscriptions").upsert({
+        "user_id": user["id"], "endpoint": body.endpoint, "p256dh": p256dh, "auth": auth,
+        "updated_at": now_utc().isoformat()
+    }, on_conflict="endpoint").execute()
+    return {"ok": True}
+
+
+@app.post("/api/notifications/unsubscribe")
+async def unsubscribe_notifications(body: PushUnsubscribeBody, user: dict = Depends(require_user)):
+    db().table("push_subscriptions").delete().eq("user_id", user["id"]).eq("endpoint", body.endpoint).execute()
+    return {"ok": True}
+
+
+@app.post("/api/notifications/test")
+async def test_notification(user: dict = Depends(require_user)):
+    if not (VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY):
+        raise HTTPException(503, "プッシュ通知のサーバー設定が完了していません。")
+    rows = db().table("push_subscriptions").select("id,user_id,endpoint,p256dh,auth").eq("user_id", user["id"]).execute().data or []
+    if not rows:
+        raise HTTPException(409, "この端末の通知が有効になっていません。")
+    await send_push_to_users([user["id"]], "personal", "AmongGayの通知テスト", "プッシュ通知が正常に届きました。", "/home")
+    return {"ok": True}
 
 
 @app.get("/api/rooms")
@@ -569,6 +700,7 @@ async def start_game(code: str, body: StartBody, user: dict = Depends(require_us
             db().table("game_sessions").insert(session_data).execute()
         db().table("rooms").update({"status": "running"}).eq("id", room["id"]).execute()
         add_event(room["id"], f"ゲーム開始！参加者{len(members)}人、チンポスター{body.imposter_count}人。")
+    await send_room_push(room["id"], "game_start", "ゲーム開始", f"ルーム {room['room_code']} のゲームが始まりました。", f"/rooms/{room['room_code']}")
     await broadcast(room["room_code"])
     return {"ok": True}
 
@@ -585,6 +717,7 @@ async def finish_game(room: dict, message: str):
     # Keep the room open for another round. Existing spectators can now join the next game.
     db().table("rooms").update({"status": "waiting"}).eq("id", room["id"]).execute()
     add_event(room["id"], message, "result")
+    await send_room_push(room["id"], "game_end", "ゲーム終了", message[:180], f"/rooms/{room['room_code']}")
     await broadcast(room["room_code"])
 
 
@@ -698,6 +831,7 @@ async def start_meeting(code: str, user: dict = Depends(require_user)):
         end_at = iso_after(minutes=5)
         db().table("game_sessions").update({"meeting_end_at": end_at, "phase": "meeting", "updated_at": now_utc().isoformat()}).eq("id", session["id"]).execute()
         add_event(room["id"], "会議が開始されました。5分以内に投票してください。")
+    await send_room_push(room["id"], "meeting_start", "会議開始", f"ルーム {room['room_code']} で会議が始まりました。", f"/rooms/{room['room_code']}")
     await broadcast(room["room_code"])
     return {"ok": True, "end_at": end_at}
 
@@ -754,6 +888,11 @@ async def finish_meeting(room: dict):
     db().table("game_sessions").update({"meeting_end_at": None, "phase": "playing", "updated_at": now_utc().isoformat()}).eq("room_id", room["id"]).execute()
     db().table("players").update({"vote": None}).eq("room_id", room["id"]).execute()
     add_event(room["id"], message, "result")
+    await send_room_push(room["id"], "vote_result", "投票結果", "投票結果が公開されました。", f"/rooms/{room['room_code']}")
+    if ejected_id:
+        eliminated = next(p for p in players if p["user_id"] == ejected_id)
+        await send_room_push(room["id"], "death", "追放者が決定", f"{eliminated['display_name']}が追放されました。", f"/rooms/{room['room_code']}")
+        await send_push_to_users([ejected_id], "personal", "あなたは追放されました", f"ルーム {room['room_code']} で追放されました。", f"/rooms/{room['room_code']}")
     won, msg = check_win(room)
     if won:
         await finish_game(room, msg)
@@ -784,6 +923,7 @@ async def start_sabotage(code: str, body: SabotageBody, user: dict = Depends(req
         end_at = iso_after(hours=2)
         db().table("game_sessions").update({"sabotage_text": text, "sabotage_end_at": end_at, "updated_at": now_utc().isoformat()}).eq("id", session["id"]).execute()
         add_event(room["id"], f"サボタージュ発生：{text}")
+    await send_room_push(room["id"], "sabotage", "サボタージュ発生", text[:160], f"/rooms/{room['room_code']}")
     await broadcast(room["room_code"])
     return {"ok": True}
 
@@ -803,6 +943,7 @@ async def resolve_sabotage(code: str, user: dict = Depends(require_user)):
             raise HTTPException(403, "生存プレイヤーのみ対処できます。")
         db().table("game_sessions").update({"sabotage_text": None, "sabotage_end_at": None, "updated_at": now_utc().isoformat()}).eq("id", session["id"]).execute()
         add_event(room["id"], "サボタージュが解除されました。")
+    await send_room_push(room["id"], "sabotage", "サボタージュ解除", "サボタージュが解除されました。", f"/rooms/{room['room_code']}")
     await broadcast(room["room_code"])
     return {"ok": True}
 
@@ -860,7 +1001,7 @@ async def manifest():
 
 @app.get("/sw.js")
 async def service_worker():
-    return RedirectResponse("/static/sw.js")
+    return Response((BASE_DIR / "static" / "sw.js").read_text(encoding="utf-8"), media_type="application/javascript", headers={"Service-Worker-Allowed": "/"})
 
 
 @app.on_event("startup")
@@ -909,6 +1050,9 @@ async def timer_loop():
                                             }).eq("id", fresh_session["id"]).execute()
                                             name = target.get("display_name", "プレイヤー") if target else "プレイヤー"
                                             add_event(room["id"], f"【プレイヤー脱落】{name}が脱落しました。", "result")
+                                            await send_room_push(room["id"], "death", "プレイヤー脱落", f"{name}が脱落しました。", f"/rooms/{room['room_code']}")
+                                            if target_id:
+                                                await send_push_to_users([target_id], "personal", "あなたは脱落しました", f"ルーム {room['room_code']} で脱落が公開されました。", f"/rooms/{room['room_code']}")
                                             won, message = check_win(fresh_room)
                                             if won:
                                                 await finish_game(fresh_room, message)
