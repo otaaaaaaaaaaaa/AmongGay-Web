@@ -3,3 +3,5 @@
 .task-setting-label{display:flex;align-items:center;gap:10px;flex:1;min-width:0}.task-toggle{width:20px;height:20px;min-width:20px;margin:0;accent-color:var(--accent)}.task-setting-label span{overflow-wrap:anywhere}.task-item .danger{min-height:32px;padding:6px 10px;font-size:10px;white-space:nowrap}
 
 .brand{display:inline-flex;align-items:center;gap:8px}.brand-icon{width:30px;height:30px;object-fit:cover;border-radius:50%;flex:none}.brand span{margin-left:0}
+
+.user-mini{min-width:0;max-width:55%;overflow:hidden}.user-mini .avatar.small{display:block;width:32px;height:32px;min-width:32px;aspect-ratio:1;object-fit:cover;object-position:center;border-radius:50%;border:1px solid #ffffff26;background:#34394c;flex:0 0 32px}.user-mini span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
