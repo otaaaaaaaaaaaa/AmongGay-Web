@@ -415,7 +415,8 @@ def room_players(room_id: str) -> list[dict]:
 
 
 def game_session(room_id: str) -> dict | None:
-    return db().table("game_sessions").select("*").eq("room_id", room_id).maybe_single().execute().data
+    rows = db().table("game_sessions").select("*").eq("room_id", room_id).limit(1).execute().data or []
+    return rows[0] if rows else None
 
 
 def safe_game_state(room: dict, user: dict) -> dict:
