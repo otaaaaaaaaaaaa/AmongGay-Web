@@ -557,6 +557,8 @@ async def start_game(code: str, body: StartBody, user: dict = Depends(require_us
             role = "imposter" if m["user_id"] in imposters else "crew"
             chosen = random.sample(task_names, 3)
             player_rows.append({"room_id": room["id"], "user_id": m["user_id"], "display_name": m["display_name"], "role": role, "alive": True, "tasks": [{"number": i + 1, "name": name, "completed": False} for i, name in enumerate(chosen)], "completed_tasks": 0})
+        # Promote previous spectators to regular room members for this new round.
+        db().table("room_members").update({"member_role": "member"}).eq("room_id", room["id"]).eq("member_role", "spectator").execute()
         db().table("players").delete().eq("room_id", room["id"]).execute()
         db().table("players").insert(player_rows).execute()
         old = game_session(room["id"])
@@ -580,7 +582,8 @@ async def finish_game(room: dict, message: str):
             "kill_notify_at": None, "kill_target_user_id": None,
             "kill_actor_user_id": None, "updated_at": now_utc().isoformat(),
         }).eq("id", session["id"]).execute()
-    db().table("rooms").update({"status": "finished"}).eq("id", room["id"]).execute()
+    # Keep the room open for another round. Existing spectators can now join the next game.
+    db().table("rooms").update({"status": "waiting"}).eq("id", room["id"]).execute()
     add_event(room["id"], message, "result")
     await broadcast(room["room_code"])
 
