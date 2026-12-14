@@ -11,11 +11,13 @@
 5. `uvicorn app.main:app --reload`
 6. `http://127.0.0.1:8000` を開く。
 
-LINE LoginのCallback URLには `LINE_LOGIN_REDIRECT_URI` と同じURLを登録する。
+LINE LoginのCallback URLには `LINE_LOGIN_REDIRECT_URI` と同じURLを登録する。ローカルでは `SESSION_SECRET` に十分長いランダム文字列を設定する。
 
 ## Render
 
-GitHubリポジトリをRenderに接続し、Web Serviceとしてデプロイする。`render.yaml` を利用可能。環境変数はRenderのEnvironmentで設定する。
+GitHubリポジトリをRenderに接続し、Web Serviceとしてデプロイする。`render.yaml` を利用可能。`SESSION_SECRET` はBlueprintで自動生成する設定にしてある。LINE Loginの3項目（`LINE_LOGIN_CHANNEL_ID`、`LINE_LOGIN_CHANNEL_SECRET`、`LINE_LOGIN_REDIRECT_URI`）とSupabaseの2項目（`SUPABASE_URL`、`SUPABASE_SERVICE_ROLE_KEY`）はRenderのEnvironmentで必ず設定する。
+
+`/health` はLINE LoginとSupabaseの設定・DB接続を確認し、不足や接続失敗があればHTTP 503を返す。
 
 ## 管理者
 
