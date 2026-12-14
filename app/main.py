@@ -39,6 +39,7 @@ LINE_REDIRECT_URI = os.getenv("LINE_LOGIN_REDIRECT_URI", "").strip()
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").strip()
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
 SESSION_SECRET = os.getenv("SESSION_SECRET", "").strip()
+SESSION_SECRET_CONFIGURED = bool(SESSION_SECRET)
 ADMIN_LINE_USER_ID = os.getenv("ADMIN_LINE_USER_ID", "").strip()
 APP_BASE_URL = os.getenv("APP_BASE_URL", "").strip()
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true").lower() == "true"
@@ -190,8 +191,8 @@ async def health():
         missing.append("LINE Login")
     if not (SUPABASE_URL and SUPABASE_KEY and supabase is not None):
         missing.append("Supabase")
-    if not SESSION_SECRET:
-        missing.append("SESSION_SECRET")
+    if not SESSION_SECRET_CONFIGURED:
+        missing.append("SESSION_SECRET（Renderで自動生成、または固定値を設定）")
     if missing:
         raise HTTPException(503, "未設定の環境変数・サービス: " + ", ".join(missing))
     try:
