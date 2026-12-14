@@ -6,6 +6,24 @@ async function api(url, options={}) {
   if (!response.ok) throw new Error(data.detail || '処理に失敗しました。');
   return data;
 }
+async function loadMyRooms(){
+  const list=$('myRoomList');
+  try {
+    const data=await api('/api/my-rooms');
+    list.innerHTML='';
+    if(!data.rooms.length){list.innerHTML='<p class="muted">参加中のルームはありません。</p>';return;}
+    for(const room of data.rooms){
+      const item=document.createElement('div');item.className='room-item';
+      const info=document.createElement('div');
+      const title=document.createElement('b');title.textContent=room.room_code;
+      const meta=document.createElement('small');meta.textContent=room.member_count+'/'+room.max_players+'人 ・ '+(room.status==='running'?'ゲーム中':'参加受付中')+(room.member_role==='owner'?' ・ オーナー':'');
+      info.append(title,meta);
+      const btn=document.createElement('button');btn.className='button primary small';btn.textContent='入室';
+      btn.onclick=()=>{location.href='/rooms/'+room.room_code;};
+      item.append(info,btn);list.append(item);
+    }
+  } catch(e){list.textContent=e.message;}
+}
 async function loadRooms(){
   try {
     const data = await api('/api/rooms');
@@ -13,13 +31,18 @@ async function loadRooms(){
     if (!data.rooms.length) { $('roomList').innerHTML = '<p class="muted">現在参加受付中のルームはありません。</p>'; return; }
     for (const room of data.rooms) {
       const item = document.createElement('div'); item.className='room-item';
-      const info=document.createElement('div'); info.innerHTML=`<b>${room.room_code}</b><small>${room.member_count}/${room.max_players}人 ・ ${room.status==='running'?'ゲーム中':'参加受付中'}</small>`;
-      const btn=document.createElement('button'); btn.className='button secondary small'; btn.textContent='参加'; btn.disabled=room.status!=='waiting'; btn.onclick=async()=>{try{await api(`/api/rooms/${room.room_code}/join`,{method:'POST'});location.href=`/rooms/${room.room_code}`;}catch(e){notice(e.message,true);}};
-      item.append(info,btn); $('roomList').append(item);
+      const info=document.createElement('div');
+      const title=document.createElement('b');title.textContent=room.room_code;
+      const meta=document.createElement('small');meta.textContent=room.member_count+'/'+room.max_players+'人 ・ '+(room.status==='running'?'ゲーム中':'参加受付中');
+      info.append(title,meta);
+      const btn=document.createElement('button');btn.className='button secondary small';btn.textContent='参加';
+      btn.disabled=room.status!=='waiting';
+      btn.onclick=async()=>{try{await api('/api/rooms/'+room.room_code+'/join',{method:'POST'});location.href='/rooms/'+room.room_code;}catch(e){notice(e.message,true);}};
+      item.append(info,btn);$('roomList').append(item);
     }
   } catch(e){ $('roomList').textContent=e.message; }
 }
 $('createRoom').onclick=async()=>{try{const data=await api('/api/rooms',{method:'POST',body:JSON.stringify({max_players:Number($('maxPlayers').value)})});location.href=`/rooms/${data.room.room_code}`;}catch(e){notice(e.message,true);}};
 $('joinRoom').onclick=async()=>{const code=$('roomCode').value.trim().toUpperCase();if(code.length!==6){notice('6桁のルームIDを入力してください。',true);return;}try{await api(`/api/rooms/${code}/join`,{method:'POST'});location.href=`/rooms/${code}`;}catch(e){notice(e.message,true);}};
 $('roomCode').addEventListener('input',e=>e.target.value=e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,''));
-$('refreshRooms').onclick=loadRooms; loadRooms();
+$('refreshRooms').onclick=loadRooms; $('refreshMyRooms').onclick=loadMyRooms; loadMyRooms(); loadRooms();
