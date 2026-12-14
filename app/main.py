@@ -390,16 +390,22 @@ async def create_room(body: CreateRoomBody, user: dict = Depends(require_user)):
 @app.post("/api/rooms/{code}/join")
 async def join_room(code: str, user: dict = Depends(require_user)):
     room = get_room(code)
-    if room["status"] != "waiting":
-        raise HTTPException(409, "このルームは参加受付中ではありません。")
+    if room["status"] not in ["waiting", "running"]:
+        raise HTTPException(409, "このルームは現在参加できません。")
     existing = get_member(room["id"], user["id"])
     if not existing:
         count = db().table("room_members").select("id", count="exact").eq("room_id", room["id"]).execute().count or 0
         if count >= room["max_players"]:
             raise HTTPException(409, "ルームが満員です。")
-        db().table("room_members").insert({"room_id": room["id"], "user_id": user["id"], "member_role": "member"}).execute()
-        add_event(room["id"], f"{user['display_name']}が参加しました。")
-    return {"ok": True, "room_code": room["room_code"]}
+        # Players joining after the game starts are spectators and are never
+        # inserted into the active game's players table.
+        member_role = "spectator" if room["status"] == "running" else "member"
+        db().table("room_members").insert({"room_id": room["id"], "user_id": user["id"], "member_role": member_role}).execute()
+        if member_role == "spectator":
+            add_event(room["id"], f"{user['display_name']}が観戦者として参加しました。")
+        else:
+            add_event(room["id"], f"{user['display_name']}が参加しました。")
+    return {"ok": True, "room_code": room["room_code"], "spectator": room["status"] == "running" and not existing}
 
 
 @app.post("/api/rooms/{code}/leave")
