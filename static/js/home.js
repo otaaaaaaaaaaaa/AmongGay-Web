@@ -47,8 +47,8 @@ $('roomCode').addEventListener('input',e=>e.target.value=e.target.value.toUpperC
 $('refreshRooms').onclick=loadRooms; $('refreshMyRooms').onclick=loadMyRooms; loadMyRooms(); loadRooms();
 
 
-const notificationKeys=['game_start','game_end','meeting_start','vote_result','death','personal','room_activity','sabotage'];
-const notificationLabels={game_start:'ゲーム開始',game_end:'ゲーム終了',meeting_start:'会議開始',vote_result:'投票結果',death:'死亡・追放',personal:'自分に関係する通知',room_activity:'ルーム参加・退出',sabotage:'サボタージュ'};
+const notificationKeys=['game_start','game_end','meeting_start','vote_result','death','personal','room_activity','sabotage','task_complete','vote_cast'];
+const notificationLabels={game_start:'ゲーム開始',game_end:'ゲーム終了',meeting_start:'会議・緊急会議開始',vote_result:'投票結果・追放',death:'死亡の公開',personal:'自分に関係する通知',room_activity:'ルーム参加・退出',sabotage:'サボタージュ発生・解除',task_complete:'タスク完了',vote_cast:'投票が行われたとき'};
 const notificationStatus=(message,bad=false)=>{const node=$('notificationStatus');if(node){node.textContent=message;node.className='tiny '+(bad?'notice error':'muted');}};
 const base64UrlToBytes=value=>{const padding='='.repeat((4-value.length%4)%4);const base64=(value+padding).replace(/-/g,'+').replace(/_/g,'/');const raw=atob(base64);return Uint8Array.from([...raw].map(char=>char.charCodeAt(0)));};
 async function loadNotificationSettings(){
