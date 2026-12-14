@@ -35,8 +35,7 @@ async function loadRooms(){
       const title=document.createElement('b');title.textContent=room.room_code;
       const meta=document.createElement('small');meta.textContent=room.member_count+'/'+room.max_players+'人 ・ '+(room.status==='running'?'ゲーム中':'参加受付中');
       info.append(title,meta);
-      const btn=document.createElement('button');btn.className='button secondary small';btn.textContent='参加';
-      btn.disabled=room.status!=='waiting';
+      const btn=document.createElement('button');btn.className='button secondary small';btn.textContent=room.status==='running'?'観戦':'参加';
       btn.onclick=async()=>{try{await api('/api/rooms/'+room.room_code+'/join',{method:'POST'});location.href='/rooms/'+room.room_code;}catch(e){notice(e.message,true);}};
       item.append(info,btn);$('roomList').append(item);
     }
