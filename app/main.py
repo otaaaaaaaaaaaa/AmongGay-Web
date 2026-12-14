@@ -485,7 +485,12 @@ async def start_game(code: str, body: StartBody, user: dict = Depends(require_us
 async def finish_game(room: dict, message: str):
     session = game_session(room["id"])
     if session:
-        db().table("game_sessions").update({"status": "finished", "phase": "finished", "meeting_end_at": None, "sabotage_end_at": None, "updated_at": now_utc().isoformat()}).eq("id", session["id"]).execute()
+        db().table("game_sessions").update({
+            "status": "finished", "phase": "finished",
+            "meeting_end_at": None, "sabotage_end_at": None,
+            "kill_notify_at": None, "kill_target_user_id": None,
+            "kill_actor_user_id": None, "updated_at": now_utc().isoformat(),
+        }).eq("id", session["id"]).execute()
     db().table("rooms").update({"status": "finished"}).eq("id", room["id"]).execute()
     add_event(room["id"], message, "result")
     await broadcast(room["room_code"])
@@ -791,28 +796,34 @@ async def timer_loop():
                                         await finish_meeting(fresh_room)
                         except Exception:
                             log.exception("meeting timer failed")
-                    if session.get("sabotage_end_at"):
+                    if session.get("sabotage_end_at") or session.get("kill_notify_at"):
                         try:
-                            if now >= datetime.fromisoformat(session["sabotage_end_at"].replace("Z", "+00:00")):
+                            async with room_lock(room["id"]):
+                                fresh_session = game_session(room["id"])
                                 fresh_room = get_room(room["room_code"])
-                                await finish_game(fresh_room, "サボタージュの制限時間を超過しました。インポスター側の勝利です。")
+                                current = now_utc()
+                                if fresh_session and fresh_session.get("status") == "running":
+                                    sabotage_at = fresh_session.get("sabotage_end_at")
+                                    if sabotage_at and current >= datetime.fromisoformat(sabotage_at.replace("Z", "+00:00")):
+                                        await finish_game(fresh_room, "サボタージュの制限時間を超過しました。インポスター側の勝利です。")
+                                    else:
+                                        notify_at = fresh_session.get("kill_notify_at")
+                                        if notify_at and current >= datetime.fromisoformat(notify_at.replace("Z", "+00:00")):
+                                            target_id = fresh_session.get("kill_target_user_id")
+                                            target = db().table("players").select("display_name").eq("room_id", room["id"]).eq("user_id", target_id).maybe_single().execute().data if target_id else None
+                                            db().table("game_sessions").update({
+                                                "kill_notify_at": None, "kill_target_user_id": None,
+                                                "kill_actor_user_id": None, "updated_at": current.isoformat(),
+                                            }).eq("id", fresh_session["id"]).execute()
+                                            name = target.get("display_name", "プレイヤー") if target else "プレイヤー"
+                                            add_event(room["id"], f"【プレイヤー脱落】{name}が脱落しました。", "result")
+                                            won, message = check_win(fresh_room)
+                                            if won:
+                                                await finish_game(fresh_room, message)
+                                            else:
+                                                await broadcast(room["room_code"])
                         except Exception:
-                            log.exception("sabotage timer failed")
-                    if session.get("kill_notify_at"):
-                        try:
-                            if now >= datetime.fromisoformat(session["kill_notify_at"].replace("Z", "+00:00")):
-                                target_id = session.get("kill_target_user_id")
-                                target = db().table("players").select("display_name").eq("room_id", room["id"]).eq("user_id", target_id).maybe_single().execute().data if target_id else None
-                                db().table("game_sessions").update({"kill_notify_at": None, "kill_target_user_id": None, "kill_actor_user_id": None}).eq("id", session["id"]).execute()
-                                add_event(room["id"], f"【プレイヤー脱落】{target.get('display_name', 'プレイヤー')}が脱落しました。", "result")
-                                fresh_room = get_room(room["room_code"])
-                                won, message = check_win(fresh_room)
-                                if won:
-                                    await finish_game(fresh_room, message)
-                                else:
-                                    await broadcast(room["room_code"])
-                        except Exception:
-                            log.exception("kill notification timer failed")
+                            log.exception("room timer failed")
         except Exception:
             log.exception("timer loop failed")
         await asyncio.sleep(3)
