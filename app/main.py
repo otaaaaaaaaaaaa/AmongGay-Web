@@ -830,7 +830,7 @@ async def websocket_room(ws: WebSocket, code: str):
 
 @app.get("/manifest.webmanifest")
 async def manifest():
-    return JSONResponse({"name": "AmongGay", "short_name": "AmongGay", "start_url": "/home", "display": "standalone", "background_color": "#10121a", "theme_color": "#171a26", "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png"}]})
+    return JSONResponse({"name": "AmongGay", "short_name": "AmongGay", "start_url": "/home", "display": "standalone", "background_color": "#10121a", "theme_color": "#171a26", "icons": [{"src": "/static/icons/icon-192-2.png", "sizes": "192x192", "type": "image/png"}, {"src": "/static/icons/icon-512-2.png", "sizes": "512x512", "type": "image/png"}]})
 
 
 @app.get("/sw.js")
