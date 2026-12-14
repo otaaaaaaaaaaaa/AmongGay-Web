@@ -47,8 +47,8 @@ COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true").lower() == "true"
 VAPID_PUBLIC_KEY = os.getenv("VAPID_PUBLIC_KEY", "").strip()
 VAPID_PRIVATE_KEY = os.getenv("VAPID_PRIVATE_KEY", "").strip()
 VAPID_SUBJECT = os.getenv("VAPID_SUBJECT", APP_BASE_URL or "https://amonggay-web-j9b9.onrender.com").strip()
-NOTIFICATION_DEFAULTS = {"game_start": True, "game_end": True, "meeting_start": True, "vote_result": True, "death": True, "personal": True, "room_activity": False, "sabotage": True}
-NOTIFICATION_LABELS = {"game_start": "ゲーム開始", "game_end": "ゲーム終了", "meeting_start": "会議開始", "vote_result": "投票結果", "death": "死亡・追放", "personal": "自分に関係する通知", "room_activity": "ルーム参加・退出", "sabotage": "サボタージュ"}
+NOTIFICATION_DEFAULTS = {"game_start": True, "game_end": True, "meeting_start": True, "vote_result": True, "death": True, "personal": True, "room_activity": False, "sabotage": True, "task_complete": False, "vote_cast": False}
+NOTIFICATION_LABELS = {"game_start": "ゲーム開始", "game_end": "ゲーム終了", "meeting_start": "会議・緊急会議開始", "vote_result": "投票結果・追放", "death": "死亡の公開", "personal": "自分に関係する通知", "room_activity": "ルーム参加・退出", "sabotage": "サボタージュ発生・解除", "task_complete": "タスク完了", "vote_cast": "投票が行われたとき"}
 
 if not SESSION_SECRET:
     # Local startup convenience only. Set a stable secret in Render before deployment.
@@ -778,6 +778,7 @@ async def complete_task(code: str, number: int, user: dict = Depends(require_use
         if player["role"] == "crew":
             db().table("game_sessions").update({"completed_tasks": session.get("completed_tasks", 0) + 1, "updated_at": now_utc().isoformat()}).eq("id", session["id"]).execute()
         add_event(room["id"], f"{player['display_name']}がタスクを完了しました。")
+        await send_room_push(room["id"], "task_complete", "タスク完了", f"{player['display_name']}がタスクを完了しました。", f"/rooms/{room['room_code']}")
     won, msg = check_win(room)
     if won:
         await finish_game(room, msg)
@@ -857,6 +858,7 @@ async def cast_vote(code: str, body: VoteBody, user: dict = Depends(require_user
             raise HTTPException(409, "すでに投票しています。")
         db().table("players").update({"vote": target["user_id"]}).eq("id", voter["id"]).execute()
         add_event(room["id"], f"{voter['display_name']}が投票しました。")
+        await send_room_push(room["id"], "vote_cast", "投票", f"{voter['display_name']}が投票しました。", f"/rooms/{room['room_code']}")
     await broadcast(room["room_code"])
     return {"ok": True}
 
