@@ -165,7 +165,7 @@ class WSManager:
 
 
 class CreateRoomBody(BaseModel):
-    max_players: int = Field(default=10, ge=3, le=20)
+    max_players: int = Field(default=10, ge=3, le=50)
 
 
 class StartBody(BaseModel):
