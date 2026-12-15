@@ -46,3 +46,9 @@ img.avatar.small,
   min-width: 32px;
   flex: 0 0 32px;
 }
+
+
+/* Make the profile area a clear, accessible settings link. */
+a.user-mini{color:inherit;text-decoration:none;cursor:pointer;border-radius:12px;padding:4px 6px;margin-right:-6px;transition:background .15s ease;}
+a.user-mini:active{background:#ffffff12;}
+a.user-mini:focus-visible{outline:2px solid var(--accent);outline-offset:3px;}
