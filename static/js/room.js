@@ -6,7 +6,7 @@ async function api(url,options={}){const r=await fetch(url,{credentials:'same-or
 async function act(url,body={}){try{await api(url,{method:'POST',body:JSON.stringify(body)});await load();note('反映しました。');}catch(e){note(e.message,true);}}
 function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
 function render(){if(!state)return;const room=state.room,me=state.me,session=state.session,owner=room.owner_id===myId||root.dataset.admin==='1';
-$('roomCodeTitle').textContent=(room.room_name||room.room_code)+'（'+room.room_code+'）';
+$('roomCodeTitle').textContent=room.room_code;
 $('roomStatus').textContent=room.status==='waiting'?'参加者募集中':room.status==='running'?'ゲーム進行中':room.status==='finished'?'ゲーム終了':'ルーム終了';
 $('memberCount').textContent=`${state.members.length}/${room.max_players}人`;
 $('members').innerHTML='';for(const m of state.members){const row=el('div','member-item');if(m.picture_url){const img=el('img','avatar small');img.src=m.picture_url;row.append(img);}const name=el('span','',m.display_name);row.append(name);if(m.user_id===room.owner_id)row.append(el('span','owner-tag','OWNER'));if(m.member_role==='spectator')row.append(el('span','owner-tag','観戦'));$('members').append(row);}
