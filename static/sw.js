@@ -1,4 +1,4 @@
-const CACHE='amonggay-shell-v7';
+const CACHE='amonggay-shell-v8';
 const CORE=['/','/static/css/app.css','/static/js/home.js','/static/js/room.js','/static/js/admin.js'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(CORE))));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key))))));
