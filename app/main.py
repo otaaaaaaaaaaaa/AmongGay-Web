@@ -105,8 +105,26 @@ def session_user(request: Request) -> dict | None:
 def require_user(request: Request) -> dict:
     user = session_user(request)
     if not user:
-        raise HTTPException(401, "ログインしてください。")
+        raise HTTPException(401, "ログインが必要です。LINEログインを行ってください。")
     return user
+
+
+def safe_internal_path(path: str | None) -> str:
+    value = str(path or "/home").strip()
+    if not value.startswith("/") or value.startswith("//") or "\\" in value:
+        return "/home"
+    return value
+
+
+def require_page_user(request: Request) -> dict | RedirectResponse:
+    user = session_user(request)
+    if user:
+        return user
+    next_path = request.url.path
+    if request.url.query:
+        next_path += "?" + request.url.query
+    login_url = "/auth/login?next=" + quote(safe_internal_path(next_path), safe="")
+    return RedirectResponse(login_url, status_code=303)
 
 
 def require_admin(user: dict = Depends(require_user)) -> dict:
@@ -311,25 +329,33 @@ async def index(request: Request):
 
 @app.get("/home", response_class=HTMLResponse)
 async def home(request: Request):
-    user = require_user(request)
+    user = require_page_user(request)
+    if isinstance(user, RedirectResponse):
+        return user
     return templates.TemplateResponse(request=request, name="home.html", context={"request": request, "user": user, "admin": user_is_admin(user)})
 
 
 @app.get("/settings", response_class=HTMLResponse)
 async def settings_page(request: Request):
-    user = require_user(request)
+    user = require_page_user(request)
+    if isinstance(user, RedirectResponse):
+        return user
     return templates.TemplateResponse(request=request, name="settings.html", context={"request": request, "user": user})
 
 
 @app.get("/help", response_class=HTMLResponse)
 async def help_page(request: Request):
-    user = require_user(request)
+    user = require_page_user(request)
+    if isinstance(user, RedirectResponse):
+        return user
     return templates.TemplateResponse(request=request, name="help.html", context={"request": request, "user": user})
 
 
 @app.get("/rooms/{code}", response_class=HTMLResponse)
 async def room_page(request: Request, code: str):
-    user = require_user(request)
+    user = require_page_user(request)
+    if isinstance(user, RedirectResponse):
+        return user
     room = get_room(code)
     require_member(room, user)
     return templates.TemplateResponse(request=request, name="room.html", context={"request": request, "user": user, "room_code": room["room_code"], "admin": user_is_admin(user)})
@@ -344,12 +370,13 @@ async def admin_page(request: Request):
 
 
 @app.get("/auth/login")
-async def auth_login():
+async def auth_login(next: str = "/home"):
+    next_path = safe_internal_path(next)
     if not (LINE_CHANNEL_ID and LINE_CHANNEL_SECRET and LINE_REDIRECT_URI):
         raise HTTPException(503, "LINE Loginの環境変数が未設定です。")
     state = secrets.token_urlsafe(32)
     nonce = secrets.token_urlsafe(32)
-    signed_state = oauth_serializer.dumps({"state": state, "nonce": nonce})
+    signed_state = oauth_serializer.dumps({"state": state, "nonce": nonce, "next": next_path})
     params = {
         "response_type": "code",
         "client_id": LINE_CHANNEL_ID,
@@ -512,7 +539,7 @@ async def auth_callback(request: Request, code: str | None = None, state: str | 
                 invite_code = candidate
         except Exception:
             invite_code = None
-    target = "/invite/" + quote(invite_code, safe="") if invite_code else "/home"
+    target = "/invite/" + quote(invite_code, safe="") if invite_code else safe_internal_path(oauth.get("next") or "/home")
     response = RedirectResponse(target, status_code=303)
     response.set_cookie("ag_session", serializer.dumps({"uid": user["id"]}), httponly=True, secure=COOKIE_SECURE, samesite="lax", max_age=60 * 60 * 24 * 30, path="/")
     response.delete_cookie("ag_oauth", path="/")
