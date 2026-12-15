@@ -1,5 +1,5 @@
 const root=document.getElementById('roomApp');
-const code=root.dataset.roomCode; const myId=root.dataset.userId; const $=id=>document.getElementById(id);
+const code=root.dataset.roomCode; const myId=root.dataset.userId; const codePath=encodeURIComponent(code); const $=id=>document.getElementById(id);
 let state=null, socket=null, refreshTimer=null;
 const note=(m,bad=false)=>{$('notice').textContent=m;$('notice').className='notice '+(bad?'error':'');};
 async function api(url,options={}){const r=await fetch(url,{credentials:'same-origin',headers:{'Content-Type':'application/json',...(options.headers||{})},...options});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||'処理に失敗しました。');return d;}
@@ -19,10 +19,10 @@ for(const task of roomTasks){
  const row=el('div','task-item');
  const label=el('label','task-setting-label');
  const toggle=el('input','task-toggle');toggle.type='checkbox';toggle.checked=!!task.enabled;
- toggle.onchange=async()=>{try{await api(`/api/rooms/${code}/tasks/${task.id}`,{method:'PATCH',body:JSON.stringify({enabled:toggle.checked})});await load();note('タスク設定を更新しました。');}catch(e){toggle.checked=!toggle.checked;note(e.message,true);}};
+ toggle.onchange=async()=>{try{await api(`/api/rooms/${codePath}/tasks/${task.id}`,{method:'PATCH',body:JSON.stringify({enabled:toggle.checked})});await load();note('タスク設定を更新しました。');}catch(e){toggle.checked=!toggle.checked;note(e.message,true);}};
  label.append(toggle,el('span','',task.name));
  const del=el('button','button tiny-button danger','削除');
- del.onclick=async()=>{if(!confirm('「'+task.name+'」を削除しますか？'))return;try{await api(`/api/rooms/${code}/tasks/${task.id}`,{method:'DELETE'});await load();note('タスクを削除しました。');}catch(e){note(e.message,true);}};
+ del.onclick=async()=>{if(!confirm('「'+task.name+'」を削除しますか？'))return;try{await api(`/api/rooms/${codePath}/tasks/${task.id}`,{method:'DELETE'});await load();note('タスクを削除しました。');}catch(e){note(e.message,true);}};
  row.append(label,del);$('roomTaskList').append(row);
 }
 const activeTasks=roomTasks.filter(t=>t.enabled).length;
@@ -32,23 +32,23 @@ $('endGame').classList.toggle('hidden',!owner||!session||session.status!=='runni
 $('closeRoom').classList.toggle('hidden',!owner||room.status==='closed'||(session&&session.status==='running'));
 if(session){$('phasePill').textContent=session.status==='finished'?'終了':session.meeting_end_at?'会議中':'進行中';$('roleCard').innerHTML='';if(me){$('roleCard').append(el('div','role-label','あなたの役職'));$('roleCard').append(el('div','role-name',me.role==='imposter'?'チンポスター':'アナルー'));if(me.role==='imposter'&&me.imposter_teammates?.length)$('roleCard').append(el('p','muted','仲間：'+me.imposter_teammates.join('、')));if(!me.alive)$('roleCard').append(el('p','dead-label','あなたは脱落しています'));}else if(state.spectator){$('roleCard').append(el('div','role-label','観戦モード'));$('roleCard').append(el('div','role-name','観戦者'));$('roleCard').append(el('p','muted','試合には参加せず、進行状況を確認できます。'));}else{$('roleCard').append(el('div','role-label','ルーム参加記録あり'));$('roleCard').append(el('div','role-name','参加者'));$('roleCard').append(el('p','muted','ルーム参加記録は確認できましたが、この試合の参加データがありません。安全に復元できる状態になるまで、観戦者には変更しません。'));}
 const total=session.total_tasks||0,done=session.completed_tasks||0;$('taskProgress').textContent=`全体タスク ${done}/${total}`;
-$('taskList').innerHTML='';if(me?.tasks?.length){$('taskList').append(el('h3','','あなたのタスク'));for(const t of me.tasks){const row=el('div','task-item');row.append(el('span','',`${t.number}. ${t.name}`));const btn=el('button','button tiny-button '+(t.completed?'done':'secondary'),t.completed?'完了':'完了にする');btn.disabled=t.completed||session.status!=='running'||!!session.meeting_end_at||(me.role==='imposter'&&!me.alive);btn.onclick=()=>act(`/api/rooms/${code}/tasks/${t.number}/complete`);row.append(btn);$('taskList').append(row);}}
-$('gameActions').innerHTML='';if(session.status==='running'&&me){if(!session.meeting_end_at&&me.alive){const meeting=el('button','button secondary','会議を開始');meeting.onclick=()=>act(`/api/rooms/${code}/meeting`);$('gameActions').append(meeting);}if(session.meeting_end_at&&me.alive){$('gameActions').append(el('h3','action-heading','投票先'));for(const p of state.players.filter(p=>p.alive&&p.user_id!==myId)){const b=el('button','button secondary',p.display_name);b.disabled=!!me.vote;b.onclick=()=>act(`/api/rooms/${code}/vote`,{target_user_id:p.user_id});$('gameActions').append(b);}}
-if(!session.meeting_end_at&&me.role==='imposter'&&me.alive){$('gameActions').append(el('h3','action-heading','対象を選択'));for(const p of state.players.filter(p=>p.alive&&p.user_id!==myId)){const b=el('button','button danger',`脱落させる：${p.display_name}`);b.disabled=!!session.kill_notify_at;b.onclick=()=>{if(confirm(`${p.display_name}を脱落させますか？`))act(`/api/rooms/${code}/kill`,{target_user_id:p.user_id});};$('gameActions').append(b);}const sab=el('button','button danger','サボタージュを開始');sab.onclick=()=>{const text=prompt('サボタージュの内容を入力');if(text)act(`/api/rooms/${code}/sabotage`,{text});};sab.disabled=!!session.sabotage_end_at||!!session.kill_notify_at;$('gameActions').append(sab);}
-if(session.sabotage_end_at&&me.alive){const resolve=el('button','button primary','サボタージュに対処');resolve.onclick=()=>act(`/api/rooms/${code}/sabotage/resolve`);$('gameActions').append(resolve);}}
+$('taskList').innerHTML='';if(me?.tasks?.length){$('taskList').append(el('h3','','あなたのタスク'));for(const t of me.tasks){const row=el('div','task-item');row.append(el('span','',`${t.number}. ${t.name}`));const btn=el('button','button tiny-button '+(t.completed?'done':'secondary'),t.completed?'完了':'完了にする');btn.disabled=t.completed||session.status!=='running'||!!session.meeting_end_at||(me.role==='imposter'&&!me.alive);btn.onclick=()=>act(`/api/rooms/${codePath}/tasks/${t.number}/complete`);row.append(btn);$('taskList').append(row);}}
+$('gameActions').innerHTML='';if(session.status==='running'&&me){if(!session.meeting_end_at&&me.alive){const meeting=el('button','button secondary','会議を開始');meeting.onclick=()=>act(`/api/rooms/${codePath}/meeting`);$('gameActions').append(meeting);}if(session.meeting_end_at&&me.alive){$('gameActions').append(el('h3','action-heading','投票先'));for(const p of state.players.filter(p=>p.alive&&p.user_id!==myId)){const b=el('button','button secondary',p.display_name);b.disabled=!!me.vote;b.onclick=()=>act(`/api/rooms/${codePath}/vote`,{target_user_id:p.user_id});$('gameActions').append(b);}}
+if(!session.meeting_end_at&&me.role==='imposter'&&me.alive){$('gameActions').append(el('h3','action-heading','対象を選択'));for(const p of state.players.filter(p=>p.alive&&p.user_id!==myId)){const b=el('button','button danger',`脱落させる：${p.display_name}`);b.disabled=!!session.kill_notify_at;b.onclick=()=>{if(confirm(`${p.display_name}を脱落させますか？`))act(`/api/rooms/${codePath}/kill`,{target_user_id:p.user_id});};$('gameActions').append(b);}const sab=el('button','button danger','サボタージュを開始');sab.onclick=()=>{const text=prompt('サボタージュの内容を入力');if(text)act(`/api/rooms/${codePath}/sabotage`,{text});};sab.disabled=!!session.sabotage_end_at||!!session.kill_notify_at;$('gameActions').append(sab);}
+if(session.sabotage_end_at&&me.alive){const resolve=el('button','button primary','サボタージュに対処');resolve.onclick=()=>act(`/api/rooms/${codePath}/sabotage/resolve`);$('gameActions').append(resolve);}}
 $('sabotageBox').classList.toggle('hidden',!session.sabotage_end_at);$('sabotageBox').textContent=session.sabotage_end_at?`サボタージュ発生：${session.sabotage_text||''}（制限時間あり）`:'';
 if(session.kill_notify_at){const t=new Date(session.kill_notify_at);$('taskProgress').textContent+=` ・脱落通知予定 ${t.toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})}`;}
 }
 $('events').innerHTML='';for(const e of state.events||[]){const item=el('div','event-item');item.append(el('p','',e.message));if(e.created_at)item.append(el('small','',new Date(e.created_at).toLocaleString('ja-JP')));$('events').append(item);}if(!state.events?.length)$('events').append(el('p','muted','まだログはありません。'));
 }
-async function load(){try{state=await api(`/api/rooms/${code}/state`);render();}catch(e){note(e.message,true);}}
-$('addRoomTask').onclick=async()=>{const input=$('newRoomTask');const name=input.value.trim();if(!name){note('タスク名を入力してください。',true);return;}try{await api(`/api/rooms/${code}/tasks`,{method:'POST',body:JSON.stringify({name})});input.value='';await load();note('タスクを追加しました。');}catch(e){note(e.message,true);}};
+async function load(){try{state=await api(`/api/rooms/${codePath}/state`);render();}catch(e){note(e.message,true);}}
+$('addRoomTask').onclick=async()=>{const input=$('newRoomTask');const name=input.value.trim();if(!name){note('タスク名を入力してください。',true);return;}try{await api(`/api/rooms/${codePath}/tasks`,{method:'POST',body:JSON.stringify({name})});input.value='';await load();note('タスクを追加しました。');}catch(e){note(e.message,true);}};
 $('newRoomTask').addEventListener('keydown',e=>{if(e.key==='Enter')$('addRoomTask').click();});
-$('startGame').onclick=async()=>{const n=Number($('imposterCount').value);if(!confirm(`${n}人のチンポスターでゲームを開始しますか？`))return;await act(`/api/rooms/${code}/start`,{imposter_count:n});};
-$('endGame').onclick=async()=>{if(confirm('ゲームを終了しますか？'))await act(`/api/rooms/${code}/end`);};
-$('closeRoom').onclick=async()=>{if(!confirm('このルームを解散しますか？\n解散後は参加者がこのルームを利用できなくなります。'))return;try{await api(`/api/rooms/${code}/close`,{method:'POST'});location.href='/home';}catch(e){note(e.message,true);}};
-$('leaveRoom').onclick=async()=>{if(!confirm('ルームから退出しますか？'))return;try{await api(`/api/rooms/${code}/leave`,{method:'POST'});location.href='/home';}catch(e){note(e.message,true);}};
+$('startGame').onclick=async()=>{const n=Number($('imposterCount').value);if(!confirm(`${n}人のチンポスターでゲームを開始しますか？`))return;await act(`/api/rooms/${codePath}/start`,{imposter_count:n});};
+$('endGame').onclick=async()=>{if(confirm('ゲームを終了しますか？'))await act(`/api/rooms/${codePath}/end`);};
+$('closeRoom').onclick=async()=>{if(!confirm('このルームを解散しますか？\n解散後は参加者がこのルームを利用できなくなります。'))return;try{await api(`/api/rooms/${codePath}/close`,{method:'POST'});location.href='/home';}catch(e){note(e.message,true);}};
+$('leaveRoom').onclick=async()=>{if(!confirm('ルームから退出しますか？'))return;try{await api(`/api/rooms/${codePath}/leave`,{method:'POST'});location.href='/home';}catch(e){note(e.message,true);}};
 $('copyCode').onclick=async()=>{try{await navigator.clipboard.writeText(code);note('ルームIDをコピーしました。');}catch(e){note('コピーできませんでした。',true);}};
 $('refreshState').onclick=load;
-function connect(){try{const proto=location.protocol==='https:'?'wss':'ws';socket=new WebSocket(`${proto}://${location.host}/ws/${code}`);socket.onmessage=()=>load();socket.onclose=()=>{};}catch(e){}}
+function connect(){try{const proto=location.protocol==='https:'?'wss':'ws';socket=new WebSocket(`${proto}://${location.host}/ws/${codePath}`);socket.onmessage=()=>load();socket.onclose=()=>{};}catch(e){}}
 load();connect();refreshTimer=setInterval(load,5000);
