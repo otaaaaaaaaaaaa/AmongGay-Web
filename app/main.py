@@ -1150,7 +1150,7 @@ async def resolve_sabotage(code: str, user: dict = Depends(require_user)):
 @app.get("/api/admin/overview")
 async def admin_overview(user: dict = Depends(require_admin)):
     users = db().table("users").select("id,line_user_id,display_name,is_admin,created_at,last_login_at").order("created_at", desc=True).limit(100).execute().data or []
-    rooms = db().table("rooms").select("id,room_code,owner_id,status,created_at").order("created_at", desc=True).limit(100).execute().data or []
+    rooms = db().table("rooms").select("id,room_code,owner_id,status,created_at").neq("status", "closed").order("created_at", desc=True).limit(100).execute().data or []
     return {"users": users, "rooms": rooms}
 
 
