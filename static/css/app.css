@@ -20,3 +20,11 @@
 .user-avatar .avatar.small{width:32px;height:32px;}
 .avatar-fallback{display:grid;place-items:center;background:linear-gradient(135deg,#663344,#30364b);border:1px solid #ffffff26;color:#fff;font-weight:800;font-size:12px;line-height:1;}
 [hidden]{display:none!important;}
+
+
+/* Profile pictures should show the complete original image, not crop its sides. */
+.avatar,
+.user-mini .avatar.small {
+  object-fit: contain !important;
+  object-position: center;
+}
