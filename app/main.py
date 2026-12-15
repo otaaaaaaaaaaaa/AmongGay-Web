@@ -496,9 +496,21 @@ async def auth_callback(request: Request, code: str | None = None, state: str | 
     if not saved:
         raise HTTPException(500, "ユーザー情報を保存できませんでした。")
     user = saved[0]
-    response = RedirectResponse("/home", status_code=303)
+    invite_code = None
+    invite_cookie = request.cookies.get("ag_invite")
+    if invite_cookie:
+        try:
+            invite_data = serializer.loads(invite_cookie, max_age=60 * 60 * 24)
+            candidate = str(invite_data.get("room_code") or "").upper()
+            if candidate and db().table("rooms").select("id").eq("room_code", candidate).in_("status", ["waiting", "running"]).maybe_single().execute().data:
+                invite_code = candidate
+        except Exception:
+            invite_code = None
+    target = "/invite/" + quote(invite_code, safe="") if invite_code else "/home"
+    response = RedirectResponse(target, status_code=303)
     response.set_cookie("ag_session", serializer.dumps({"uid": user["id"]}), httponly=True, secure=COOKIE_SECURE, samesite="lax", max_age=60 * 60 * 24 * 30, path="/")
     response.delete_cookie("ag_oauth", path="/")
+    response.delete_cookie("ag_invite", path="/")
     return response
 
 
@@ -777,6 +789,27 @@ async def join_room(code: str, user: dict = Depends(require_user)):
         "joined_game": joined_game,
         "member_role": final_member.get("member_role") if final_member else None,
     }
+
+
+@app.get("/invite/{code}", response_class=HTMLResponse)
+async def invite_page(request: Request, code: str):
+    room = get_room(code)
+    if room.get("status") not in ["waiting", "running"]:
+        raise HTTPException(410, "この招待リンクは現在利用できません。")
+    user = session_user(request)
+    if not user:
+        response = RedirectResponse("/auth/login", status_code=303)
+        response.set_cookie("ag_invite", serializer.dumps({"room_code": room["room_code"]}), httponly=True, secure=COOKIE_SECURE, samesite="lax", max_age=60 * 60 * 24, path="/")
+        return response
+    count = db().table("room_members").select("id", count="exact").eq("room_id", room["id"]).execute().count or 0
+    return templates.TemplateResponse(request=request, name="invite.html", context={"request": request, "user": user, "room": room, "member_count": count, "already_member": bool(get_member(room["id"], user["id"]))})
+
+
+@app.post("/invite/{code}/join")
+async def accept_room_invite(code: str, request: Request):
+    user = require_user(request)
+    await join_room(code, user)
+    return RedirectResponse("/rooms/" + quote(code.upper(), safe=""), status_code=303)
 
 
 @app.post("/api/rooms/{code}/leave")
