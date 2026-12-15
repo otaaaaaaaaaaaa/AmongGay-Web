@@ -52,3 +52,10 @@ img.avatar.small,
 a.user-mini{color:inherit;text-decoration:none;cursor:pointer;border-radius:12px;padding:4px 6px;margin-right:-6px;transition:background .15s ease;}
 a.user-mini:active{background:#ffffff12;}
 a.user-mini:focus-visible{outline:2px solid var(--accent);outline-offset:3px;}
+
+.profile-editor{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.profile-preview{width:88px;height:88px;flex:0 0 88px;border-radius:50%;overflow:hidden;background:#34394c;display:grid;place-items:center}
+.profile-preview img{width:100%;height:100%;object-fit:cover}
+.profile-preview span{font-size:28px;font-weight:800}
+.profile-fields{flex:1;min-width:210px}
+#profileImage{height:auto;padding:10px;font-size:12px}
