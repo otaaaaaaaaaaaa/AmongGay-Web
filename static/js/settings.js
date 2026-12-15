@@ -1,3 +1,31 @@
+async function loadProfile(){
+  const data=await api('/api/me');
+  const user=data.user||{};
+  $('profileName').value=user.display_name||'';
+  const image=$('profilePreview'), initial=$('profileInitial');
+  if(user.picture_url){image.src=user.picture_url;image.hidden=false;initial.hidden=true;}
+  else{image.hidden=true;initial.hidden=false;initial.textContent=(user.display_name||'？').slice(0,1);}
+}
+async function saveProfile(){
+  const name=$('profileName').value.trim();
+  if(!name){note('表示名を入力してください。',true);return;}
+  try{
+    await api('/api/me/profile',{method:'PUT',body:JSON.stringify({display_name:name})});
+    const file=$('profileImage').files[0];
+    if(file){const form=new FormData();form.append('file',file);await api('/api/me/avatar',{method:'POST',body:form});}
+    note('プロフィールを保存しました。');await loadProfile();
+  }catch(error){note(error.message,true);}
+}
+async function resetProfile(){
+  if(!confirm('LINEのプロフィール画像・表示名に戻しますか？'))return;
+  try{await api('/api/me/profile/reset',{method:'POST'});$('profileImage').value='';await loadProfile();note('LINEのプロフィールに戻しました。');}
+  catch(error){note(error.message,true);}
+}
+if($('profilePanel')){
+  $('saveProfile').onclick=saveProfile;
+  $('resetProfile').onclick=resetProfile;
+  loadProfile().catch(error=>note(error.message,true));
+}
 const notificationKeys=['game_start','game_end','meeting_start','vote_result','death','personal','room_activity','sabotage','task_complete','vote_cast'];
 const notificationLabels={game_start:'ゲーム開始',game_end:'ゲーム終了',meeting_start:'会議・緊急会議開始',vote_result:'投票結果・追放',death:'死亡の公開',personal:'自分に関係する通知',room_activity:'ルーム参加・退出',sabotage:'サボタージュ発生・解除',task_complete:'タスク完了',vote_cast:'投票が行われたとき'};
 const notificationStatus=(message,bad=false)=>{const node=$('notificationStatus');if(node){node.textContent=message;node.className='tiny '+(bad?'notice error':'muted');}};
