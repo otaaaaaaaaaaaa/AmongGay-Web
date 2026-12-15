@@ -725,13 +725,9 @@ async def leave_room(code: str, user: dict = Depends(require_user)):
     async with room_lock(room["id"]):
         session = game_session(room["id"])
         if room["owner_id"] == user["id"]:
-            db().table("rooms").update({"status": "closed"}).eq("id", room["id"]).execute()
             if session and session.get("status") == "running":
-                db().table("game_sessions").update({
-                    "status": "finished", "phase": "finished",
-                    "meeting_end_at": None, "sabotage_end_at": None,
-                    "kill_notify_at": None, "updated_at": now_utc().isoformat(),
-                }).eq("id", session["id"]).execute()
+                raise HTTPException(409, "ゲーム進行中はルームを解散できません。先にゲームを終了してください。")
+            db().table("rooms").update({"status": "closed"}).eq("id", room["id"]).execute()
             add_event(room["id"], "ルーム管理者がルームを閉鎖しました。")
             await send_room_push(room["id"], "room_activity", "ルーム閉鎖", f"ルーム {room['room_code']} が閉鎖されました。", "/home")
         else:
@@ -926,6 +922,26 @@ async def owner_end_game(code: str, user: dict = Depends(require_user)):
     if not is_room_owner(room, user):
         raise HTTPException(403, "ルーム管理者のみ終了できます。")
     await finish_game(room, "ルーム管理者がゲームを終了しました。")
+    return {"ok": True}
+
+
+@app.post("/api/rooms/{code}/close")
+async def close_room(code: str, user: dict = Depends(require_user)):
+    room = get_room(code)
+    require_member(room, user)
+    if not is_room_owner(room, user):
+        raise HTTPException(403, "ルーム管理者のみ解散できます。")
+    async with room_lock(room["id"]):
+        room = get_room(code)
+        session = game_session(room["id"])
+        if room.get("status") == "closed":
+            return {"ok": True}
+        if session and session.get("status") == "running":
+            raise HTTPException(409, "ゲーム進行中はルームを解散できません。先にゲームを終了してください。")
+        db().table("rooms").update({"status": "closed"}).eq("id", room["id"]).execute()
+        add_event(room["id"], "ルーム管理者がルームを解散しました。")
+        await send_room_push(room["id"], "room_activity", "ルーム解散", f"ルーム {room['room_code']} が解散されました。", "/home")
+    await broadcast(room["room_code"])
     return {"ok": True}
 
 
