@@ -541,21 +541,89 @@ async def join_room(code: str, user: dict = Depends(require_user)):
     room = get_room(code)
     if room["status"] not in ["waiting", "running"]:
         raise HTTPException(409, "このルームは現在参加できません。")
-    existing = get_member(room["id"], user["id"])
-    if not existing:
-        count = db().table("room_members").select("id", count="exact").eq("room_id", room["id"]).execute().count or 0
-        if count >= room["max_players"]:
-            raise HTTPException(409, "ルームが満員です。")
-        # Players joining after the game starts are spectators and are never
-        # inserted into the active game's players table.
-        member_role = "spectator" if room["status"] == "running" else "member"
-        db().table("room_members").insert({"room_id": room["id"], "user_id": user["id"], "member_role": member_role}).execute()
-        if member_role == "spectator":
-            add_event(room["id"], f"{user['display_name']}が観戦者として参加しました。")
-        else:
-            add_event(room["id"], f"{user['display_name']}が参加しました。")
-        await send_room_push(room["id"], "room_activity", "ルーム参加", f"{user['display_name']}が参加しました。", f"/rooms/{room['room_code']}")
-    return {"ok": True, "room_code": room["room_code"], "spectator": room["status"] == "running" and not existing}
+
+    joined_now = False
+    joined_game = False
+    async with room_lock(room["id"]):
+        # Refresh the room under the lock so a concurrent round transition
+        # cannot leave a late joiner with a stale role.
+        room = get_room(code)
+        existing = get_member(room["id"], user["id"])
+        session = game_session(room["id"]) if room["status"] == "running" else None
+        player_rows = (
+            db().table("players").select("id").eq("room_id", room["id"])
+            .eq("user_id", user["id"]).limit(1).execute().data or []
+        )
+        already_in_game = bool(player_rows)
+
+        can_join_running_game = bool(
+            session
+            and session.get("status") == "running"
+            and session.get("phase") == "playing"
+            and not session.get("meeting_end_at")
+            and not session.get("sabotage_end_at")
+            and not session.get("kill_notify_at")
+        )
+
+        if not existing:
+            count = db().table("room_members").select("id", count="exact").eq("room_id", room["id"]).execute().count or 0
+            if count >= room["max_players"]:
+                raise HTTPException(409, "ルームが満員です。")
+            initial_role = "member" if room["status"] == "waiting" or can_join_running_game else "spectator"
+            db().table("room_members").insert({
+                "room_id": room["id"], "user_id": user["id"], "member_role": initial_role
+            }).execute()
+            joined_now = True
+
+        if room["status"] == "running" and can_join_running_game and not already_in_game:
+            enabled = (
+                db().table("room_tasks").select("name").eq("room_id", room["id"])
+                .eq("enabled", True).execute().data or []
+            )
+            task_names = [item["name"] for item in enabled if item.get("name")]
+            if len(task_names) < 3:
+                raise HTTPException(409, "途中参加用のタスクを用意できません。管理者に連絡してください。")
+
+            chosen = random.sample(task_names, 3)
+            db().table("players").insert({
+                "room_id": room["id"],
+                "user_id": user["id"],
+                "display_name": user["display_name"],
+                "role": "crew",
+                "alive": True,
+                "tasks": [
+                    {"number": i + 1, "name": name, "completed": False}
+                    for i, name in enumerate(chosen)
+                ],
+                "completed_tasks": 0,
+            }).execute()
+            db().table("game_sessions").update({
+                "total_tasks": int(session.get("total_tasks") or 0) + 3,
+                "updated_at": now_utc().isoformat(),
+            }).eq("id", session["id"]).execute()
+            db().table("room_members").update({"member_role": "member"}).eq(
+                "room_id", room["id"]
+            ).eq("user_id", user["id"]).execute()
+            add_event(room["id"], f"{user['display_name']}がクルーとして途中参加しました。")
+            joined_game = True
+        elif joined_now:
+            if room["status"] == "running":
+                add_event(room["id"], f"{user['display_name']}が観戦者として参加しました。")
+            else:
+                add_event(room["id"], f"{user['display_name']}が参加しました。")
+
+    if joined_now:
+        await send_room_push(
+            room["id"], "room_activity", "ルーム参加",
+            f"{user['display_name']}が参加しました。", f"/rooms/{room['room_code']}"
+        )
+    await broadcast(room["room_code"])
+    return {
+        "ok": True,
+        "room_code": room["room_code"],
+        "spectator": room["status"] == "running" and not (already_in_game or joined_game),
+        "joined_game": joined_game,
+    }
 
 
 @app.post("/api/rooms/{code}/leave")
