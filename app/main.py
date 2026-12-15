@@ -10,7 +10,7 @@ import string
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import httpx
 from dotenv import load_dotenv
@@ -698,7 +698,7 @@ async def join_room(code: str, user: dict = Depends(require_user)):
     if joined_now:
         await send_room_push(
             room["id"], "room_activity", "ルーム参加",
-            f"{user['display_name']}が参加しました。", f"/rooms/{room['room_code']}"
+            f"{user['display_name']}が参加しました。", f"/rooms/{quote(room['room_code'], safe='')}"
         )
     await broadcast(room["room_code"])
     final_member = get_member(room["id"], user["id"])
@@ -738,7 +738,7 @@ async def leave_room(code: str, user: dict = Depends(require_user)):
                 db().table("players").update({"vote": None}).eq("room_id", room["id"]).eq("vote", user["id"]).execute()
             db().table("room_members").delete().eq("id", member["id"]).execute()
             add_event(room["id"], f"{user['display_name']}が退出しました。")
-            await send_room_push(room["id"], "room_activity", "ルーム退出", f"{user['display_name']}が退出しました。", f"/rooms/{room['room_code']}")
+            await send_room_push(room["id"], "room_activity", "ルーム退出", f"{user['display_name']}が退出しました。", f"/rooms/{quote(room['room_code'], safe='')}")
             if session and session.get("status") == "running":
                 won, message = check_win(room)
                 if won:
@@ -877,7 +877,7 @@ async def start_game(code: str, body: StartBody, user: dict = Depends(require_us
             db().table("game_sessions").insert(session_data).execute()
         db().table("rooms").update({"status": "running"}).eq("id", room["id"]).execute()
         add_event(room["id"], f"ゲーム開始！参加者{len(members)}人、チンポスター{body.imposter_count}人。")
-    await send_room_push(room["id"], "game_start", "ゲーム開始", f"ルーム {room['room_code']} のゲームが始まりました。", f"/rooms/{room['room_code']}")
+    await send_room_push(room["id"], "game_start", "ゲーム開始", f"ルーム {room['room_code']} のゲームが始まりました。", f"/rooms/{quote(room['room_code'], safe='')}")
     await broadcast(room["room_code"])
     return {"ok": True}
 
@@ -894,7 +894,7 @@ async def finish_game(room: dict, message: str):
     # Keep the room open for another round. Existing spectators can now join the next game.
     db().table("rooms").update({"status": "waiting"}).eq("id", room["id"]).execute()
     add_event(room["id"], message, "result")
-    await send_room_push(room["id"], "game_end", "ゲーム終了", message[:180], f"/rooms/{room['room_code']}")
+    await send_room_push(room["id"], "game_end", "ゲーム終了", message[:180], f"/rooms/{quote(room['room_code'], safe='')}")
     await broadcast(room["room_code"])
 
 
@@ -972,7 +972,7 @@ async def complete_task(code: str, number: int, user: dict = Depends(require_use
         if player["role"] == "crew":
             db().table("game_sessions").update({"completed_tasks": session.get("completed_tasks", 0) + 1, "updated_at": now_utc().isoformat()}).eq("id", session["id"]).execute()
         add_event(room["id"], f"{player['display_name']}がタスクを完了しました。")
-        await send_room_push(room["id"], "task_complete", "タスク完了", f"{player['display_name']}がタスクを完了しました。", f"/rooms/{room['room_code']}")
+        await send_room_push(room["id"], "task_complete", "タスク完了", f"{player['display_name']}がタスクを完了しました。", f"/rooms/{quote(room['room_code'], safe='')}")
     won, msg = check_win(room)
     if won:
         await finish_game(room, msg)
@@ -1029,7 +1029,7 @@ async def start_meeting(code: str, user: dict = Depends(require_user)):
         end_at = iso_after(minutes=5)
         db().table("game_sessions").update({"meeting_end_at": end_at, "phase": "meeting", "updated_at": now_utc().isoformat()}).eq("id", session["id"]).execute()
         add_event(room["id"], "会議が開始されました。5分以内に投票してください。")
-    await send_room_push(room["id"], "meeting_start", "会議開始", f"ルーム {room['room_code']} で会議が始まりました。", f"/rooms/{room['room_code']}")
+    await send_room_push(room["id"], "meeting_start", "会議開始", f"ルーム {room['room_code']} で会議が始まりました。", f"/rooms/{quote(room['room_code'], safe='')}")
     await broadcast(room["room_code"])
     return {"ok": True, "end_at": end_at}
 
@@ -1052,7 +1052,7 @@ async def cast_vote(code: str, body: VoteBody, user: dict = Depends(require_user
             raise HTTPException(409, "すでに投票しています。")
         db().table("players").update({"vote": target["user_id"]}).eq("id", voter["id"]).execute()
         add_event(room["id"], f"{voter['display_name']}が投票しました。")
-        await send_room_push(room["id"], "vote_cast", "投票", f"{voter['display_name']}が投票しました。", f"/rooms/{room['room_code']}")
+        await send_room_push(room["id"], "vote_cast", "投票", f"{voter['display_name']}が投票しました。", f"/rooms/{quote(room['room_code'], safe='')}")
     await broadcast(room["room_code"])
     return {"ok": True}
 
@@ -1087,11 +1087,11 @@ async def finish_meeting(room: dict):
     db().table("game_sessions").update({"meeting_end_at": None, "phase": "playing", "updated_at": now_utc().isoformat()}).eq("room_id", room["id"]).execute()
     db().table("players").update({"vote": None}).eq("room_id", room["id"]).execute()
     add_event(room["id"], message, "result")
-    await send_room_push(room["id"], "vote_result", "投票結果", "投票結果が公開されました。", f"/rooms/{room['room_code']}")
+    await send_room_push(room["id"], "vote_result", "投票結果", "投票結果が公開されました。", f"/rooms/{quote(room['room_code'], safe='')}")
     if ejected_id:
         eliminated = next(p for p in players if p["user_id"] == ejected_id)
-        await send_room_push(room["id"], "death", "追放者が決定", f"{eliminated['display_name']}が追放されました。", f"/rooms/{room['room_code']}")
-        await send_push_to_users([ejected_id], "personal", "あなたは追放されました", f"ルーム {room['room_code']} で追放されました。", f"/rooms/{room['room_code']}")
+        await send_room_push(room["id"], "death", "追放者が決定", f"{eliminated['display_name']}が追放されました。", f"/rooms/{quote(room['room_code'], safe='')}")
+        await send_push_to_users([ejected_id], "personal", "あなたは追放されました", f"ルーム {room['room_code']} で追放されました。", f"/rooms/{quote(room['room_code'], safe='')}")
     won, msg = check_win(room)
     if won:
         await finish_game(room, msg)
@@ -1122,7 +1122,7 @@ async def start_sabotage(code: str, body: SabotageBody, user: dict = Depends(req
         end_at = iso_after(hours=2)
         db().table("game_sessions").update({"sabotage_text": text, "sabotage_end_at": end_at, "updated_at": now_utc().isoformat()}).eq("id", session["id"]).execute()
         add_event(room["id"], f"サボタージュ発生：{text}")
-    await send_room_push(room["id"], "sabotage", "サボタージュ発生", text[:160], f"/rooms/{room['room_code']}")
+    await send_room_push(room["id"], "sabotage", "サボタージュ発生", text[:160], f"/rooms/{quote(room['room_code'], safe='')}")
     await broadcast(room["room_code"])
     return {"ok": True}
 
@@ -1142,7 +1142,7 @@ async def resolve_sabotage(code: str, user: dict = Depends(require_user)):
             raise HTTPException(403, "生存プレイヤーのみ対処できます。")
         db().table("game_sessions").update({"sabotage_text": None, "sabotage_end_at": None, "updated_at": now_utc().isoformat()}).eq("id", session["id"]).execute()
         add_event(room["id"], "サボタージュが解除されました。")
-    await send_room_push(room["id"], "sabotage", "サボタージュ解除", "サボタージュが解除されました。", f"/rooms/{room['room_code']}")
+    await send_room_push(room["id"], "sabotage", "サボタージュ解除", "サボタージュが解除されました。", f"/rooms/{quote(room['room_code'], safe='')}")
     await broadcast(room["room_code"])
     return {"ok": True}
 
@@ -1249,9 +1249,9 @@ async def timer_loop():
                                             }).eq("id", fresh_session["id"]).execute()
                                             name = target.get("display_name", "プレイヤー") if target else "プレイヤー"
                                             add_event(room["id"], f"【プレイヤー脱落】{name}が脱落しました。", "result")
-                                            await send_room_push(room["id"], "death", "プレイヤー脱落", f"{name}が脱落しました。", f"/rooms/{room['room_code']}")
+                                            await send_room_push(room["id"], "death", "プレイヤー脱落", f"{name}が脱落しました。", f"/rooms/{quote(room['room_code'], safe='')}")
                                             if target_id:
-                                                await send_push_to_users([target_id], "personal", "あなたは脱落しました", f"ルーム {room['room_code']} で脱落が公開されました。", f"/rooms/{room['room_code']}")
+                                                await send_push_to_users([target_id], "personal", "あなたは脱落しました", f"ルーム {room['room_code']} で脱落が公開されました。", f"/rooms/{quote(room['room_code'], safe='')}")
                                             won, message = check_win(fresh_room)
                                             if won:
                                                 await finish_game(fresh_room, message)
