@@ -487,6 +487,7 @@ async def list_rooms(user: dict = Depends(require_user)):
 async def my_rooms(user: dict = Depends(require_user)):
     memberships = db().table("room_members").select("room_id,member_role,joined_at").eq("user_id", user["id"]).order("joined_at", desc=True).execute().data or []
     if not memberships:
+        log.info("my-rooms: memberships=0 rooms=0")
         return {"rooms": []}
     room_ids = [item["room_id"] for item in memberships]
     rows = db().table("rooms").select("id,room_code,owner_id,status,max_players,created_at").in_("id", room_ids).in_("status", ["waiting", "running"]).order("created_at", desc=True).execute().data or []
@@ -497,6 +498,7 @@ async def my_rooms(user: dict = Depends(require_user)):
         room["member_count"] = count.count or 0
         room["member_role"] = roles.get(room["id"], "member")
         output.append(room)
+    log.info("my-rooms: memberships=%d active_rooms=%d", len(memberships), len(output))
     return {"rooms": output}
 
 @app.post("/api/rooms")
