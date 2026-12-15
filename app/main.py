@@ -301,6 +301,12 @@ async def home(request: Request):
     return templates.TemplateResponse(request=request, name="home.html", context={"request": request, "user": user, "admin": user_is_admin(user)})
 
 
+@app.get("/settings", response_class=HTMLResponse)
+async def settings_page(request: Request):
+    user = require_user(request)
+    return templates.TemplateResponse(request=request, name="settings.html", context={"request": request, "user": user})
+
+
 @app.get("/rooms/{code}", response_class=HTMLResponse)
 async def room_page(request: Request, code: str):
     user = require_user(request)
