@@ -96,7 +96,7 @@ def session_user(request: Request) -> dict | None:
         return None
     try:
         data = serializer.loads(raw, max_age=60 * 60 * 24 * 30)
-        row = db().table("users").select("id,line_user_id,display_name,picture_url,is_admin").eq("id", data.get("uid")).maybe_single().execute().data
+        row = db().table("users").select("id,line_user_id,display_name,picture_url,is_admin,line_display_name,line_picture_url,profile_customized").eq("id", data.get("uid")).maybe_single().execute().data
         return row
     except (BadSignature, SignatureExpired, Exception):
         return None
