@@ -5,11 +5,12 @@ const note=(m,bad=false)=>{$('notice').textContent=m;$('notice').className='noti
 async function api(url,options={}){const r=await fetch(url,{credentials:'same-origin',headers:{'Content-Type':'application/json',...(options.headers||{})},...options});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||'処理に失敗しました。');return d;}
 async function act(url,body={}){try{await api(url,{method:'POST',body:JSON.stringify(body)});await load();note('反映しました。');}catch(e){note(e.message,true);}}
 function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
+function avatarElement(url,name){const fallback=el('span','avatar small avatar-fallback',(name||'？').slice(0,1));if(!url)return fallback;const img=el('img','avatar small');img.alt='';img.src=url;img.onerror=()=>img.replaceWith(fallback);return img;}
 function render(){if(!state)return;const room=state.room,me=state.me,session=state.session,owner=room.owner_id===myId||root.dataset.admin==='1';
 $('roomCodeTitle').textContent=room.room_code;
 $('roomStatus').textContent=room.status==='waiting'?'参加者募集中':room.status==='running'?'ゲーム進行中':room.status==='finished'?'ゲーム終了':'ルーム終了';
 $('memberCount').textContent=`${state.members.length}/${room.max_players}人`;
-$('members').innerHTML='';for(const m of state.members){const row=el('div','member-item');if(m.picture_url){const img=el('img','avatar small');img.src=m.picture_url;row.append(img);}const name=el('span','',m.display_name);row.append(name);if(m.user_id===room.owner_id)row.append(el('span','owner-tag','OWNER'));if(m.member_role==='spectator')row.append(el('span','owner-tag','観戦'));$('members').append(row);}
+$('members').innerHTML='';for(const m of state.members){const row=el('div','member-item');row.append(avatarElement(m.picture_url,m.display_name));const name=el('span','',m.display_name);row.append(name);if(m.user_id===room.owner_id)row.append(el('span','owner-tag','OWNER'));if(m.member_role==='spectator')row.append(el('span','owner-tag','観戦'));$('members').append(row);}
 $('lobbyControls').classList.toggle('hidden',room.status!=='waiting'||!owner);
 $('taskSettings').classList.toggle('hidden',room.status!=='waiting'||!owner);
 const roomTasks=state.room_tasks||[];
