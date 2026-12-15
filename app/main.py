@@ -309,7 +309,8 @@ async def index(request: Request):
 
 @app.get("/home", response_class=HTMLResponse)
 async def home(request: Request):
-    user = require_user(request)    return templates.TemplateResponse(request=request, name="home.html", context={"request": request, "user": user, "admin": user_is_admin(user)})
+    user = require_user(request)
+    return templates.TemplateResponse(request=request, name="home.html", context={"request": request, "user": user, "admin": user_is_admin(user)})
 
 
 @app.get("/settings", response_class=HTMLResponse)
