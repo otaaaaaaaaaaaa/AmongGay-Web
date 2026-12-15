@@ -59,3 +59,288 @@ a.user-mini:focus-visible{outline:2px solid var(--accent);outline-offset:3px;}
 .profile-preview span{font-size:28px;font-weight:800}
 .profile-fields{flex:1;min-width:210px}
 #profileImage{height:auto;padding:10px;font-size:12px}
+
+
+/* AmongGay visual refresh: light canvas / deep red / competitive game tone */
+:root{
+  color-scheme:light;
+  --bg:#f4f5f7;
+  --panel:#ffffff;
+  --panel2:#f8f8fa;
+  --text:#202127;
+  --muted:#777984;
+  --line:#e3e4e8;
+  --accent:#b51f32;
+  --green:#16835c;
+  --red:#b51f32;
+  --radius:16px;
+  font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic",Meiryo,sans-serif;
+}
+html{background:var(--bg)}
+body{
+  color:var(--text);
+  background:
+    linear-gradient(135deg,transparent 0 76%,rgba(181,31,50,.035) 76% 77%,transparent 77%),
+    linear-gradient(315deg,transparent 0 88%,rgba(32,33,39,.025) 88% 89%,transparent 89%),
+    var(--bg);
+}
+.topbar{
+  height:64px;
+  padding:0 18px;
+  background:rgba(255,255,255,.94);
+  border-bottom:1px solid var(--line);
+  box-shadow:0 3px 14px rgba(26,28,35,.045);
+  backdrop-filter:blur(16px);
+}
+.brand{color:var(--accent);font-size:17px;font-weight:900;letter-spacing:-.035em}
+.brand span{color:var(--text)}
+.brand-icon{width:32px;height:32px;border-radius:9px}
+.user-mini{color:var(--text)}
+.user-mini .avatar.small{border:1px solid #e4e4e8;background:#f0f0f2}
+.page{width:min(100% - 30px,600px);padding:28px 0 54px}
+.welcome{padding:12px 4px 22px;position:relative}
+.welcome h1{font-size:30px;line-height:1.25;letter-spacing:-.055em;font-weight:900}
+.welcome p.muted{font-size:13px;color:var(--muted)}
+.eyebrow{color:var(--accent);font-size:10px;letter-spacing:.2em;font-weight:900}
+.panel{
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:16px;
+  padding:18px;
+  margin-bottom:13px;
+  box-shadow:0 5px 18px rgba(25,27,34,.045);
+}
+.panel h2{font-size:16px;font-weight:850;letter-spacing:-.025em;margin:0 0 15px}
+.panel h2:before{
+  content:"";
+  display:inline-block;
+  width:4px;height:17px;
+  margin:0 9px -3px 0;
+  border-radius:3px;
+  background:var(--accent);
+}
+.panel h3{font-size:14px;font-weight:800}
+.muted,.field-label{color:var(--muted)}
+.button{
+  min-height:46px;
+  border-radius:11px;
+  font-weight:800;
+  letter-spacing:.005em;
+  box-shadow:none;
+  transition:transform .12s ease,background .12s ease,box-shadow .12s ease;
+}
+.button:active{transform:translateY(1px) scale(.99)}
+.primary{background:var(--accent);color:#fff;box-shadow:0 4px 11px rgba(181,31,50,.18)}
+.primary:hover{background:#991a2a}
+.secondary{background:#292b32;color:#fff;border:1px solid #292b32}
+.ghost{background:#fff;color:#444650;border:1px solid #d9dbe1}
+.danger{background:#fff0f1;color:#a51b2c;border:1px solid #efcbd0}
+.line-button{background:#06c755;color:#fff}
+input,select{
+  background:#fff;
+  color:var(--text);
+  border:1px solid #d8dae0;
+  border-radius:10px;
+  box-shadow:inset 0 1px 2px rgba(20,20,25,.025);
+}
+input::placeholder{color:#a2a4ac}
+input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(181,31,50,.09)}
+.text-button{color:var(--accent);font-weight:800}
+.room-item,.admin-row,.task-item{
+  background:#fafafc;
+  border:1px solid #e7e8ec;
+  border-radius:11px;
+}
+.room-item{padding:13px}
+.room-item small{color:var(--muted)}
+.count-pill,.owner-tag{
+  background:#f9e9eb;
+  color:#9f1d2d;
+  border:1px solid #f0d0d4;
+  border-radius:7px;
+  padding:5px 9px;
+  font-weight:850;
+}
+.member-item{border-bottom:1px solid #eeeeF1}
+.role-card{
+  background:linear-gradient(125deg,#8f1728,#bd293d);
+  border:1px solid #9c1c2d;
+  border-radius:13px;
+  color:#fff;
+  box-shadow:0 8px 20px rgba(143,23,40,.15);
+}
+.role-label{color:#ffe0e4}
+.dead-label{color:#ad2031}
+.progress-text{color:var(--muted)}
+.done{background:#e6f4ee;color:#176b4d;border:1px solid #c6e7d8}
+.sabotage-box{background:#fff0f1;color:#8f1728;border:1px solid #efcbd0}
+.event-item{background:#fafafc;border:1px solid #e7e8ec;border-radius:10px}
+.event-item small{color:var(--muted)}
+.event-scroll{scrollbar-color:#c5c7ce transparent}
+.notice{color:var(--green)}
+.notice.error{color:#b51f32}
+.profile-preview{background:#f0f0f3}
+.avatar-fallback{background:linear-gradient(135deg,#b51f32,#292b32);border-color:#fff;color:#fff}
+a.user-mini:active{background:#f1f1f4}
+a.user-mini:focus-visible{outline-color:var(--accent)}
+.task-toggle,.notification-grid input{accent-color:var(--accent)}
+.section-head{min-height:26px}
+.room-code-line h1{font-size:clamp(25px,7vw,36px);letter-spacing:.09em;font-weight:900}
+.room-page .panel{margin-bottom:13px}
+#copyInvite,#copyCode{font-size:11px}
+#gameActions .button{border-radius:9px}
+.auth-shell{color:var(--text)}
+.auth-shell h1{letter-spacing:-.055em}
+.profile-card{background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 5px 18px rgba(25,27,34,.045)}
+@media(min-width:600px){
+  .page{padding-top:36px}
+  .panel{padding:21px}
+}
+
+
+/* Refinement pass: quieter, cleaner Japanese game UI */
+:root{
+  --bg:#f7f7f8;
+  --panel:#fff;
+  --panel2:#f5f5f6;
+  --text:#25252a;
+  --muted:#85858d;
+  --line:#e9e9ec;
+  --accent:#bd2639;
+  --red:#bd2639;
+  --green:#25815e;
+  --radius:12px;
+}
+body{
+  background:var(--bg);
+}
+.topbar{
+  height:60px;
+  background:#fff;
+  border-bottom:1px solid #ededf0;
+  box-shadow:none;
+  backdrop-filter:none;
+}
+.brand{font-size:16px;letter-spacing:-.025em;color:var(--text)}
+.brand span{color:var(--text)}
+.brand-icon{width:30px;height:30px;border-radius:8px;object-fit:contain}
+.page{width:min(100% - 32px,580px);padding:25px 0 44px}
+.welcome{padding:8px 2px 20px}
+.eyebrow{font-size:10px;letter-spacing:.16em;color:var(--accent)}
+.welcome h1{font-size:28px;letter-spacing:-.045em;font-weight:850}
+.welcome p.muted{font-size:13px}
+.panel{
+  padding:17px;
+  margin-bottom:11px;
+  border:1px solid #e9e9ec;
+  border-radius:12px;
+  background:#fff;
+  box-shadow:none;
+}
+.panel h2{font-size:15px;font-weight:800;margin-bottom:13px}
+.panel h2:before{width:3px;height:15px;margin-right:8px}
+.button{min-height:44px;border-radius:9px;font-size:13px;box-shadow:none}
+.primary{background:var(--accent);box-shadow:none}
+.primary:hover{background:#a71e30}
+.secondary{background:#33343a;border-color:#33343a}
+.ghost{background:#fff;border-color:#dedee3;color:#55565d}
+.danger{background:#fff;border-color:#e8cbd0;color:#ae2335}
+input,select{
+  height:45px;
+  border-radius:9px;
+  border-color:#e1e1e5;
+  background:#fff;
+  box-shadow:none;
+}
+input:focus,select:focus{box-shadow:0 0 0 2px rgba(189,38,57,.08)}
+.room-item,.admin-row,.task-item{
+  background:#fff;
+  border:1px solid #ededf0;
+  border-radius:9px;
+  box-shadow:none;
+}
+.room-item{padding:11px}
+.count-pill,.owner-tag{
+  background:#fbedef;
+  color:#a91f32;
+  border:0;
+  border-radius:6px;
+  padding:4px 8px;
+}
+.member-item{border-color:#f0f0f2}
+.role-card{
+  background:#fff6f7;
+  color:#922033;
+  border:1px solid #f0d9dd;
+  border-left:3px solid var(--accent);
+  border-radius:10px;
+  box-shadow:none;
+}
+.role-label{color:#a33a49}
+.role-name{font-size:23px}
+.sabotage-box{background:#fff6f6;border:1px solid #f0d9dd;color:#922033}
+.event-item{background:#fafafb;border:1px solid #ededf0;border-radius:8px}
+.event-scroll{scrollbar-width:thin;scrollbar-color:#d5d5da transparent}
+.text-button{color:var(--accent)}
+a.user-mini:active{background:#f6f6f7}
+.profile-card{box-shadow:none;border-radius:11px}
+.profile-preview{background:#f3f3f5}
+.avatar-fallback{background:#33343a}
+.section-head{gap:8px}
+.room-code-line h1{font-size:clamp(24px,6vw,32px);letter-spacing:.06em}
+.action-grid{gap:7px}
+.action-grid .button{border-radius:8px}
+.notice{font-size:12px}
+@media(min-width:600px){.page{padding-top:32px}.panel{padding:19px}}
+
+
+/* Final consistency pass across lobby, live room, settings, help and admin */
+:root{--bg:#f7f7f8;--panel:#fff;--panel2:#f3f3f5;--text:#25252a;--muted:#85858d;--line:#e8e8ec;--accent:#b9273b;--red:#b9273b;--green:#287b5c;color-scheme:light}
+html,body{background:var(--bg);color:var(--text)}
+body{background:var(--bg);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","Yu Gothic",Meiryo,sans-serif}
+.topbar{background:rgba(255,255,255,.96);border-bottom:1px solid var(--line);box-shadow:none}
+.brand{color:var(--text);font-weight:850;letter-spacing:-.03em}.brand span{color:var(--text)}
+.brand-icon{width:30px;height:30px;border-radius:9px;object-fit:contain}
+.brand-mark{box-shadow:none;border:1px solid #eee;border-radius:22px;background:#fff;object-fit:contain}
+.auth-shell h1{font-size:34px;font-weight:850}.auth-shell .muted{max-width:310px}
+.page{width:min(100% - 32px,580px)}.welcome h1{font-size:clamp(26px,7vw,30px);line-height:1.3}
+.panel{background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:none}
+.panel h2{display:flex;align-items:center;gap:9px;font-size:15px;font-weight:800}
+.panel h2:before{content:"";display:block;flex:0 0 3px;width:3px;height:15px;margin:0;background:var(--accent);border-radius:2px}
+.panel h3{font-weight:750}
+.button{border-radius:9px;font-weight:750;box-shadow:none}
+.primary{background:var(--accent);color:#fff}.primary:hover{background:#a61e31}
+.secondary{background:#34343a;color:#fff;border-color:#34343a}
+.ghost{background:#fff;color:#4f5057;border:1px solid #dedee3}
+.danger{background:#fff6f7;color:#a92336;border:1px solid #efd9dd}
+.line-button{background:#06c755;color:#fff}
+input,select{background:#fff;color:var(--text);border:1px solid #dedee3;border-radius:9px}
+input:focus,select:focus{border-color:var(--accent);outline:0;box-shadow:0 0 0 2px rgba(185,39,59,.09)}
+.room-item,.admin-row,.task-item{background:#fff;border:1px solid #ededf0;border-radius:9px;box-shadow:none}
+.count-pill,.owner-tag{background:#fbedef;color:#a51f32;border:0;border-radius:6px}
+.member-item{border-color:#efeff1}
+.role-card{background:#fff7f8;color:#8e2031;border:1px solid #f0dadd;border-left:3px solid var(--accent);border-radius:10px;box-shadow:none}
+.role-label{color:#a13a49}.role-name{font-size:23px;font-weight:850}.role-card .muted{color:#78545a}
+.dead-label{color:#a92336}.progress-text{color:var(--muted)}
+.task-item{padding:10px 11px}.task-item .button{min-height:33px}
+.done{background:#edf6f1;color:#246b50;border:1px solid #d4e9dd}
+.sabotage-box{background:#fff7f7;color:#922033;border:1px solid #f0dadd;border-radius:9px}
+.event-item{background:#fafafb;border:1px solid #ededf0;border-radius:8px}.event-item small{color:var(--muted)}
+.event-scroll{scrollbar-color:#d4d4d9 transparent}
+.notice{color:var(--green)}.notice.error{color:#b9273b}
+.profile-card,.profile-preview{background:#f5f5f6;border-color:var(--line);box-shadow:none}
+.avatar-fallback{background:#34343a;border-color:#fff}
+.text-button{color:var(--accent)}.user-mini{color:var(--text)}
+.user-mini .avatar.small{border-color:#e7e7eb;background:#f1f1f3}
+a.user-mini:active{background:#f4f4f5}a.user-mini:focus-visible{outline:2px solid var(--accent)}
+#gameActions .button{min-height:40px;border-radius:8px}
+#gameActions .button.danger{background:#fff6f7}
+#gameActions .button.secondary{background:#fff;color:#4b4c53;border:1px solid #dedee3}
+#gameActions .button.primary{background:var(--accent);color:#fff}
+.room-code-line h1{font-size:clamp(24px,6vw,32px);letter-spacing:.06em}
+#copyInvite,#copyCode{font-size:11px}
+.notification-options{border-color:var(--line)}.notification-grid label{color:var(--text)}
+.task-toggle,.notification-grid input{accent-color:var(--accent)}
+a:focus-visible,button:focus-visible{outline:2px solid rgba(185,39,59,.7);outline-offset:2px}
+@media(min-width:600px){.page{padding-top:32px}.panel{padding:19px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
