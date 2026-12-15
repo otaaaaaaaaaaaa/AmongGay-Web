@@ -123,8 +123,6 @@ def get_room(code: str) -> dict:
 
 
 def get_member(room_id: str, user_id: str) -> dict | None:
-    # maybe_single() can return None instead of an API response when no row exists
-    # in some supabase-py/postgrest versions. Use a normal list query instead.
     rows = (
         db().table("room_members")
         .select("*")
@@ -1000,3 +998,91 @@ async def websocket_room(ws: WebSocket, code: str):
         user_row = db().table("users").select("id,line_user_id,is_admin").eq("id", data.get("uid")).maybe_single().execute().data if data else None
         if not user_row:
             await ws.close(code=4401)
+            return
+        room = get_room(code)
+        if not get_member(room["id"], user_row["id"]) and not (user_row.get("is_admin") or (ADMIN_LINE_USER_ID and user_row.get("line_user_id") == ADMIN_LINE_USER_ID)):
+            await ws.close(code=4403)
+            return
+    except Exception:
+        await ws.close(code=4401)
+        return
+    await WSManager.connect(room["room_code"], ws)
+    try:
+        await ws.send_json({"type": "refresh"})
+        while True:
+            await ws.receive_text()
+    except WebSocketDisconnect:
+        WSManager.disconnect(room["room_code"], ws)
+    except Exception:
+        WSManager.disconnect(room["room_code"], ws)
+
+
+@app.get("/manifest.webmanifest")
+async def manifest():
+    return JSONResponse({"name": "AmongGay", "short_name": "AmongGay", "start_url": "/home", "display": "standalone", "background_color": "#10121a", "theme_color": "#171a26", "icons": [{"src": "/static/icons/icon-192-2.png", "sizes": "192x192", "type": "image/png"}, {"src": "/static/icons/icon-512-2.png", "sizes": "512x512", "type": "image/png"}]})
+
+
+@app.get("/sw.js")
+async def service_worker():
+    return Response((BASE_DIR / "static" / "sw.js").read_text(encoding="utf-8"), media_type="application/javascript", headers={"Service-Worker-Allowed": "/"})
+
+
+@app.on_event("startup")
+async def startup():
+    asyncio.create_task(timer_loop())
+
+
+async def timer_loop():
+    while True:
+        try:
+            if supabase:
+                sessions = db().table("game_sessions").select("*,rooms(id,room_code,status)").execute().data or []
+                for session in sessions:
+                    room = session.get("rooms")
+                    if not room:
+                        continue
+                    now = now_utc()
+                    if session.get("meeting_end_at"):
+                        try:
+                            if now >= datetime.fromisoformat(session["meeting_end_at"].replace("Z", "+00:00")):
+                                async with room_lock(room["id"]):
+                                    fresh_room = get_room(room["room_code"])
+                                    fresh_session = game_session(room["id"])
+                                    if fresh_session and fresh_session.get("meeting_end_at") and now >= datetime.fromisoformat(fresh_session["meeting_end_at"].replace("Z", "+00:00")):
+                                        await finish_meeting(fresh_room)
+                        except Exception:
+                            log.exception("meeting timer failed")
+                    if session.get("sabotage_end_at") or session.get("kill_notify_at"):
+                        try:
+                            async with room_lock(room["id"]):
+                                fresh_session = game_session(room["id"])
+                                fresh_room = get_room(room["room_code"])
+                                current = now_utc()
+                                if fresh_session and fresh_session.get("status") == "running":
+                                    sabotage_at = fresh_session.get("sabotage_end_at")
+                                    if sabotage_at and current >= datetime.fromisoformat(sabotage_at.replace("Z", "+00:00")):
+                                        await finish_game(fresh_room, "サボタージュの制限時間を超過しました。インポスター側の勝利です。")
+                                    else:
+                                        notify_at = fresh_session.get("kill_notify_at")
+                                        if notify_at and current >= datetime.fromisoformat(notify_at.replace("Z", "+00:00")):
+                                            target_id = fresh_session.get("kill_target_user_id")
+                                            target = db().table("players").select("display_name").eq("room_id", room["id"]).eq("user_id", target_id).maybe_single().execute().data if target_id else None
+                                            db().table("game_sessions").update({
+                                                "kill_notify_at": None, "kill_target_user_id": None,
+                                                "kill_actor_user_id": None, "updated_at": current.isoformat(),
+                                            }).eq("id", fresh_session["id"]).execute()
+                                            name = target.get("display_name", "プレイヤー") if target else "プレイヤー"
+                                            add_event(room["id"], f"【プレイヤー脱落】{name}が脱落しました。", "result")
+                                            await send_room_push(room["id"], "death", "プレイヤー脱落", f"{name}が脱落しました。", f"/rooms/{room['room_code']}")
+                                            if target_id:
+                                                await send_push_to_users([target_id], "personal", "あなたは脱落しました", f"ルーム {room['room_code']} で脱落が公開されました。", f"/rooms/{room['room_code']}")
+                                            won, message = check_win(fresh_room)
+                                            if won:
+                                                await finish_game(fresh_room, message)
+                                            else:
+                                                await broadcast(room["room_code"])
+                        except Exception:
+                            log.exception("room timer failed")
+        except Exception:
+            log.exception("timer loop failed")
+        await asyncio.sleep(3)
