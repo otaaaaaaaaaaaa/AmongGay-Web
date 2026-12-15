@@ -609,7 +609,8 @@ def game_session(room_id: str) -> dict | None:
     return rows[0] if rows else None
 
 
-def safe_game_state(room: dict, user: dict) -> dict:    session = game_session(room["id"])
+def safe_game_state(room: dict, user: dict) -> dict:
+    session = game_session(room["id"])
     players = db().table("players").select("user_id,display_name,alive,role,tasks,completed_tasks,vote").eq("room_id", room["id"]).order("created_at").execute().data or []
     me = next((p for p in players if p["user_id"] == user["id"]), None)
     events = db().table("game_events").select("event_type,message,created_at").eq("room_id", room["id"]).order("created_at", desc=True).limit(12).execute().data or []
