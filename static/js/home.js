@@ -4,6 +4,7 @@ if(profileAvatar){profileAvatar.addEventListener('error',()=>{const fallback=doc
 const notice = (message, bad=false) => { $('notice').textContent = message; $('notice').className = 'notice ' + (bad ? 'error' : ''); };
 async function api(url, options={}) {
   const response = await fetch(url, {credentials:'same-origin', headers:{'Content-Type':'application/json', ...(options.headers||{})}, ...options});
+  if(response.status===401){location.href='/auth/login?next='+encodeURIComponent(location.pathname+location.search);throw new Error('LINEログイン画面へ移動します。');}
   const data = await response.json().catch(()=>({}));
   if (!response.ok) throw new Error(data.detail || '処理に失敗しました。');
   return data;
