@@ -998,13 +998,3 @@ async def websocket_room(ws: WebSocket, code: str):
         user_row = db().table("users").select("id,line_user_id,is_admin").eq("id", data.get("uid")).maybe_single().execute().data if data else None
         if not user_row:
             await ws.close(code=4401)
-            return
-        room = get_room(code)
-        if not get_member(room["id"], user_row["id"]) and not (user_row.get("is_admin") or (ADMIN_LINE_USER_ID and user_row.get("line_user_id") == ADMIN_LINE_USER_ID)):
-            await ws.close(code=4403)
-            return
-    except Exception:
-        await ws.close(code=4401)
-        return
-    await WSManager.connect(room["room_code"], ws)
-    try:
