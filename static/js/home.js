@@ -15,7 +15,7 @@ async function loadMyRooms(){
     for(const room of data.rooms){
       const item=document.createElement('div');item.className='room-item';
       const info=document.createElement('div');
-      const title=document.createElement('b');title.textContent=room.room_code';
+      const title=document.createElement('b');title.textContent=room.room_code;
       const meta=document.createElement('small');meta.textContent=room.member_count+'/'+room.max_players+'人 ・ '+(room.status==='running'?'ゲーム中':'参加受付中')+(room.member_role==='owner'?' ・ オーナー':'');
       info.append(title,meta);
       const btn=document.createElement('button');btn.className='button primary small';btn.textContent='入室';
