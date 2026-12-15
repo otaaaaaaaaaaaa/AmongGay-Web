@@ -3,7 +3,7 @@
 <main class="page"><section class="welcome"><p class="eyebrow">WELCOME BACK</p><h1>何して遊ぶ？</h1><p class="muted">ルームを作成するか、友達のルームに参加しよう。</p><a class="button ghost" href="/settings">通知設定</a></section>
 <section class="panel"><div class="section-head"><h2>参加中のルーム</h2><button class="text-button" id="refreshMyRooms">更新</button></div><div id="myRoomList" class="room-list"><p class="muted">読み込み中...</p></div></section>
 <section class="panel"><h2>ルームを作成</h2><label class="field-label" for="maxPlayers">最大参加人数</label><select id="maxPlayers"><option>10</option><option>20</option><option>30</option><option>40</option><option>50</option></select><button class="button primary full" id="createRoom">ルームを作成する</button></section>
-<section class="panel"><h2>ルームに参加</h2><div class="join-row"><input id="roomCode" maxlength="6" placeholder="6桁のルームID" autocomplete="off"><button class="button secondary" id="joinRoom">参加</button></div></section>
+<section class="panel"><h2>ルームに参加</h2><div class="join-row"><input id="roomCode" maxlength="7" placeholder="ルームID" autocomplete="off"><button class="button secondary" id="joinRoom">参加</button></div></section>
 <section class="panel"><div class="section-head"><h2>公開ルーム</h2><button class="text-button" id="refreshRooms">更新</button></div><div id="roomList" class="room-list"><p class="muted">読み込み中...</p></div></section>
 {% if admin %}<a class="button ghost full" href="/admin">管理者画面</a>{% endif %}<form method="post" action="/auth/logout"><button class="button ghost full" type="submit">ログアウト</button></form><p id="notice" class="notice" role="status"></p></main>
 <script src="/static/js/home.js"></script><script>if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catch(()=>{});}</script></body></html>
