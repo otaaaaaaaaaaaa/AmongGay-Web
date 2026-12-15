@@ -2,7 +2,7 @@ const root=document.getElementById('roomApp');
 const code=root.dataset.roomCode; const myId=root.dataset.userId; const codePath=encodeURIComponent(code); const $=id=>document.getElementById(id);
 let state=null, socket=null, refreshTimer=null;
 const note=(m,bad=false)=>{$('notice').textContent=m;$('notice').className='notice '+(bad?'error':'');};
-async function api(url,options={}){const r=await fetch(url,{credentials:'same-origin',headers:{'Content-Type':'application/json',...(options.headers||{})},...options});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||'処理に失敗しました。');return d;}
+async function api(url,options={}){const r=await fetch(url,{credentials:'same-origin',headers:{'Content-Type':'application/json',...(options.headers||{})},...options});if(r.status===401){location.href='/auth/login?next='+encodeURIComponent(location.pathname+location.search);throw new Error('LINEログイン画面へ移動します。');}const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||'処理に失敗しました。');return d;}
 async function act(url,body={}){try{await api(url,{method:'POST',body:JSON.stringify(body)});await load();note('反映しました。');}catch(e){note(e.message,true);}}
 function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
 function avatarElement(url,name){const fallback=el('span','avatar small avatar-fallback',(name||'？').slice(0,1));if(!url)return fallback;const img=el('img','avatar small');img.alt='';img.src=url;img.onerror=()=>img.replaceWith(fallback);return img;}
