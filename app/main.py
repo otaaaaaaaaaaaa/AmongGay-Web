@@ -399,15 +399,43 @@ async def auth_callback(request: Request, code: str | None = None, state: str | 
         raise HTTPException(401, "LINEユーザーIDを取得できませんでした。")
     display_name = profile.get("displayName") or "プレイヤー"
     picture_url = profile.get("pictureUrl")
-    user_data = {
-        "line_user_id": line_user_id,
-        "display_name": display_name,
-        "picture_url": picture_url,
-        "last_login_at": now_utc().isoformat(),
-    }
-    if ADMIN_LINE_USER_ID and line_user_id == ADMIN_LINE_USER_ID:
-        user_data["is_admin"] = True
-    saved = db().table("users").upsert(user_data, on_conflict="line_user_id").execute().data
+    # Legacy migration aliases: only explicitly mapped LINE accounts resolve to
+    # the canonical user. New users continue to use their own LINE identity.
+    aliases = (
+        db().schema("private").table("user_line_aliases")
+        .select("user_id")
+        .eq("line_user_id", line_user_id)
+        .limit(1)
+        .execute()
+        .data
+        or []
+    )
+    if aliases:
+        canonical_user_id = aliases[0]["user_id"]
+        update_data = {
+            "display_name": display_name,
+            "picture_url": picture_url,
+            "last_login_at": now_utc().isoformat(),
+        }
+        if ADMIN_LINE_USER_ID and line_user_id == ADMIN_LINE_USER_ID:
+            update_data["is_admin"] = True
+        saved = (
+            db().table("users")
+            .update(update_data)
+            .eq("id", canonical_user_id)
+            .execute()
+            .data
+        )
+    else:
+        user_data = {
+            "line_user_id": line_user_id,
+            "display_name": display_name,
+            "picture_url": picture_url,
+            "last_login_at": now_utc().isoformat(),
+        }
+        if ADMIN_LINE_USER_ID and line_user_id == ADMIN_LINE_USER_ID:
+            user_data["is_admin"] = True
+        saved = db().table("users").upsert(user_data, on_conflict="line_user_id").execute().data
     if not saved:
         raise HTTPException(500, "ユーザー情報を保存できませんでした。")
     user = saved[0]
