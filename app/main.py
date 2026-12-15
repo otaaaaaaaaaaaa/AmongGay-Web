@@ -685,7 +685,7 @@ async def join_room(code: str, user: dict = Depends(require_user)):
             db().table("room_members").update({"member_role": "member"}).eq(
                 "room_id", room["id"]
             ).eq("user_id", user["id"]).execute()
-            add_event(room["id"], f"{user['display_name']}がクルーとして途中参加しました。")
+            add_event(room["id"], f"{user['display_name']}がアナルーとして途中参加しました。")
             joined_game = True
         elif room["status"] == "running" and already_in_game:
             # A player row takes precedence over a stale spectator membership.
@@ -862,7 +862,7 @@ async def start_game(code: str, body: StartBody, user: dict = Depends(require_us
         if len(members) < 3:
             raise HTTPException(400, "ゲーム開始には3人以上必要です。")
         if body.imposter_count >= len(members):
-            raise HTTPException(400, "インポスター人数は参加者数未満にしてください。")
+            raise HTTPException(400, "チンポスター人数は参加者数未満にしてください。")
         enabled = db().table("room_tasks").select("name").eq("room_id", room["id"]).eq("enabled", True).execute().data or []
         task_names = [x["name"] for x in enabled if x.get("name")]
         if len(task_names) < 3:
@@ -917,11 +917,11 @@ def check_win(room: dict) -> tuple[bool, str | None]:
     if not players:
         return False, None
     if imps == 0:
-        return True, "【クルー陣営の勝利！】インポスターが全員脱落しました。"
+        return True, "【アナルー陣営の勝利！】チンポスターが全員脱落しました。"
     if imps >= crews:
-        return True, "【インポスター陣営の勝利！】インポスターの人数がクルー以上になりました。"
+        return True, "【チンポスター陣営の勝利！】チンポスターの人数がアナルー以上になりました。"
     if session and session.get("total_tasks", 0) > 0 and session.get("completed_tasks", 0) >= session.get("total_tasks", 0):
-        return True, "【クルー陣営の勝利！】すべてのタスクが完了しました。"
+        return True, "【アナルー陣営の勝利！】すべてのタスクが完了しました。"
     return False, None
 
 
@@ -949,7 +949,7 @@ async def complete_task(code: str, number: int, user: dict = Depends(require_use
         if not player:
             raise HTTPException(403, "ゲーム参加者ではありません。")
         if player["role"] == "imposter" and not player["alive"]:
-            raise HTTPException(403, "脱落したインポスターはタスクを完了できません。")
+            raise HTTPException(403, "脱落したチンポスターはタスクを完了できません。")
         tasks = player.get("tasks") or []
         task = next((t for t in tasks if int(t.get("number", 0)) == number), None)
         if not task:
@@ -988,7 +988,7 @@ async def kill_player(code: str, body: KillBody, user: dict = Depends(require_us
         actor = db().table("players").select("*").eq("room_id", room["id"]).eq("user_id", user["id"]).maybe_single().execute().data
         target = db().table("players").select("*").eq("room_id", room["id"]).eq("user_id", body.target_user_id).maybe_single().execute().data
         if not actor or actor.get("role") != "imposter" or not actor.get("alive"):
-            raise HTTPException(403, "生存中のインポスターのみ実行できます。")
+            raise HTTPException(403, "生存中のチンポスターのみ実行できます。")
         if not target or not target.get("alive") or target["user_id"] == user["id"]:
             raise HTTPException(400, "対象プレイヤーを選択できません。")
         notify_at = iso_after(minutes=5)
@@ -1108,7 +1108,7 @@ async def start_sabotage(code: str, body: SabotageBody, user: dict = Depends(req
             raise HTTPException(409, "脱落通知待ちの間はサボタージュを開始できません。")
         actor = db().table("players").select("*").eq("room_id", room["id"]).eq("user_id", user["id"]).maybe_single().execute().data
         if not actor or actor.get("role") != "imposter" or not actor.get("alive"):
-            raise HTTPException(403, "生存中のインポスターのみ実行できます。")
+            raise HTTPException(403, "生存中のチンポスターのみ実行できます。")
         end_at = iso_after(hours=2)
         db().table("game_sessions").update({"sabotage_text": text, "sabotage_end_at": end_at, "updated_at": now_utc().isoformat()}).eq("id", session["id"]).execute()
         add_event(room["id"], f"サボタージュ発生：{text}")
@@ -1227,7 +1227,7 @@ async def timer_loop():
                                 if fresh_session and fresh_session.get("status") == "running":
                                     sabotage_at = fresh_session.get("sabotage_end_at")
                                     if sabotage_at and current >= datetime.fromisoformat(sabotage_at.replace("Z", "+00:00")):
-                                        await finish_game(fresh_room, "サボタージュの制限時間を超過しました。インポスター側の勝利です。")
+                                        await finish_game(fresh_room, "サボタージュの制限時間を超過しました。チンポスター側の勝利です。")
                                     else:
                                         notify_at = fresh_session.get("kill_notify_at")
                                         if notify_at and current >= datetime.fromisoformat(notify_at.replace("Z", "+00:00")):
