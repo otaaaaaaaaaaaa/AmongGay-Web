@@ -353,6 +353,32 @@ async def auth_login():
     return response
 
 
+@app.get("/auth/link")
+async def auth_link(request: Request):
+    user = require_user(request)
+    if not (LINE_CHANNEL_ID and LINE_CHANNEL_SECRET and LINE_REDIRECT_URI):
+        raise HTTPException(503, "LINE Loginの環境変数が未設定です。")
+    state = secrets.token_urlsafe(32)
+    nonce = secrets.token_urlsafe(32)
+    signed_state = oauth_serializer.dumps({
+        "state": state,
+        "nonce": nonce,
+        "purpose": "link_line_account",
+        "uid": user["id"],
+    })
+    params = {
+        "response_type": "code",
+        "client_id": LINE_CHANNEL_ID,
+        "redirect_uri": LINE_REDIRECT_URI,
+        "state": state,
+        "scope": "profile openid",
+        "nonce": nonce,
+    }
+    response = RedirectResponse(f"{LINE_AUTHORIZE}?{urlencode(params)}", status_code=302)
+    response.set_cookie("ag_oauth", signed_state, httponly=True, secure=COOKIE_SECURE, samesite="lax", max_age=600)
+    return response
+
+
 @app.get("/auth/callback")
 async def auth_callback(request: Request, code: str | None = None, state: str | None = None, error: str | None = None):
     if error:
@@ -397,6 +423,33 @@ async def auth_callback(request: Request, code: str | None = None, state: str | 
     line_user_id = profile.get("userId") or claims.get("sub")
     if not line_user_id:
         raise HTTPException(401, "LINEユーザーIDを取得できませんでした。")
+
+    if oauth.get("purpose") == "link_line_account":
+        current_user = session_user(request)
+        if not current_user or current_user.get("id") != oauth.get("uid"):
+            raise HTTPException(401, "連携元アカウントを確認できません。元のアカウントでログインし直してください。")
+        if current_user.get("line_user_id") == line_user_id:
+            raise HTTPException(409, "このLINEアカウントは既にログイン中のアカウントです。")
+        claimed_users = (
+            db().table("users").select("id").eq("line_user_id", line_user_id).limit(1).execute().data or []
+        )
+        claimed_aliases = (
+            db().schema("private").table("user_line_aliases")
+            .select("user_id").eq("line_user_id", line_user_id).limit(1).execute().data or []
+        )
+        if claimed_users and claimed_users[0]["id"] != current_user["id"]:
+            raise HTTPException(409, "このLINEアカウントは別のAmongGayアカウントに登録済みです。")
+        if claimed_aliases and claimed_aliases[0]["user_id"] != current_user["id"]:
+            raise HTTPException(409, "このLINEアカウントは別のAmongGayアカウントに連携済みです。")
+        if not claimed_users and not claimed_aliases:
+            db().schema("private").table("user_line_aliases").insert({
+                "line_user_id": line_user_id,
+                "user_id": current_user["id"],
+            }).execute()
+        response = RedirectResponse("/settings?account_link=success", status_code=303)
+        response.delete_cookie("ag_oauth", path="/")
+        return response
+
     display_name = profile.get("displayName") or "プレイヤー"
     picture_url = profile.get("pictureUrl")
     # Legacy migration aliases: only explicitly mapped LINE accounts resolve to
