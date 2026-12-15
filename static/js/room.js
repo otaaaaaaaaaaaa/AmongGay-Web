@@ -49,7 +49,7 @@ $('startGame').onclick=async()=>{const n=Number($('imposterCount').value);if(!co
 $('endGame').onclick=async()=>{if(confirm('ゲームを終了しますか？'))await act(`/api/rooms/${codePath}/end`);};
 $('closeRoom').onclick=async()=>{if(!confirm('このルームを解散しますか？\n解散後は参加者がこのルームを利用できなくなります。'))return;try{await api(`/api/rooms/${codePath}/close`,{method:'POST'});location.href='/home';}catch(e){note(e.message,true);}};
 $('leaveRoom').onclick=async()=>{if(!confirm('ルームから退出しますか？'))return;try{await api(`/api/rooms/${codePath}/leave`,{method:'POST'});location.href='/home';}catch(e){note(e.message,true);}};
-$('copyCode').onclick=async()=>{try{await navigator.clipboard.writeText(code);note('ルームIDをコピーしました。');}catch(e){note('コピーできませんでした。',true);}};
+$('copyInvite').onclick=async()=>{const url=location.origin+'/invite/'+encodeURIComponent(code);try{if(navigator.share){await navigator.share({title:'AmongGayのルーム招待',text:'ルーム '+code+' に招待されています！',url});}else{await navigator.clipboard.writeText(url);note('招待リンクをコピーしました。LINEなどで共有してください。');}}catch(e){if(e.name!=='AbortError')note('招待リンクを共有できませんでした。',true);}};$('copyCode').onclick=async()=>{try{await navigator.clipboard.writeText(code);note('ルームIDをコピーしました。');}catch(e){note('コピーできませんでした。',true);}};
 $('refreshState').onclick=load;
 function connect(){try{const proto=location.protocol==='https:'?'wss':'ws';socket=new WebSocket(`${proto}://${location.host}/ws/${codePath}`);socket.onmessage=()=>load();socket.onclose=()=>{};}catch(e){}}
 load();connect();refreshTimer=setInterval(load,5000);
