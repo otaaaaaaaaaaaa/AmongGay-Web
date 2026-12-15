@@ -28,3 +28,21 @@
   object-fit: contain !important;
   object-position: center;
 }
+
+
+/* Avatar images also carry the generic .small class; cancel its button padding/min-height. */
+img.avatar,
+img.avatar.small,
+.user-mini img.avatar.small {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  object-fit: cover;
+  object-position: center;
+}
+.user-mini img.avatar.small {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  flex: 0 0 32px;
+}
