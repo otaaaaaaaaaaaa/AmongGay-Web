@@ -626,11 +626,18 @@ async def join_room(code: str, user: dict = Depends(require_user)):
             f"{user['display_name']}が参加しました。", f"/rooms/{room['room_code']}"
         )
     await broadcast(room["room_code"])
+    final_member = get_member(room["id"], user["id"])
+    is_spectator = bool(
+        final_member
+        and final_member.get("member_role") == "spectator"
+        and not (already_in_game or joined_game)
+    )
     return {
         "ok": True,
         "room_code": room["room_code"],
-        "spectator": room["status"] == "running" and not (already_in_game or joined_game),
+        "spectator": is_spectator,
         "joined_game": joined_game,
+        "member_role": final_member.get("member_role") if final_member else None,
     }
 
 
@@ -687,10 +694,12 @@ def safe_game_state(room: dict, user: dict) -> dict:
     session = game_session(room["id"])
     players = db().table("players").select("user_id,display_name,alive,role,tasks,completed_tasks,vote").eq("room_id", room["id"]).order("created_at").execute().data or []
     me = next((p for p in players if p["user_id"] == user["id"]), None)
+    membership = get_member(room["id"], user["id"])
+    is_spectator = bool(membership and membership.get("member_role") == "spectator" and not me)
     events = db().table("game_events").select("event_type,message,created_at").eq("room_id", room["id"]).order("created_at", desc=True).limit(12).execute().data or []
     public_players = [{"user_id": p["user_id"], "display_name": p["display_name"], "alive": p["alive"], "has_voted": bool(p.get("vote"))} for p in players]
     room_tasks = db().table("room_tasks").select("id,name,enabled").eq("room_id", room["id"]).order("created_at").execute().data or []
-    state = {"room": {"room_code": room["room_code"], "status": room["status"], "owner_id": room["owner_id"], "max_players": room["max_players"]}, "members": room_players(room["id"]), "players": public_players, "events": list(reversed(events)), "room_tasks": room_tasks, "session": None}
+    state = {"room": {"room_code": room["room_code"], "status": room["status"], "owner_id": room["owner_id"], "max_players": room["max_players"]}, "members": room_players(room["id"]), "players": public_players, "events": list(reversed(events)), "room_tasks": room_tasks, "session": None, "member_role": membership.get("member_role") if membership else None, "spectator": is_spectator}
     if session:
         state["session"] = {k: session.get(k) for k in ["status", "phase", "imposter_count", "total_tasks", "completed_tasks", "meeting_end_at", "sabotage_text", "sabotage_end_at", "kill_notify_at"]}
     if me:
