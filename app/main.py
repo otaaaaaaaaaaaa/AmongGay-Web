@@ -433,19 +433,20 @@ async def auth_callback(request: Request, code: str | None = None, state: str | 
         claimed_users = (
             db().table("users").select("id").eq("line_user_id", line_user_id).limit(1).execute().data or []
         )
-        claimed_aliases = (
-            db().schema("private").table("user_line_aliases")
-            .select("user_id").eq("line_user_id", line_user_id).limit(1).execute().data or []
-        )
+        claimed_alias_user_id = db().rpc(
+            "resolve_line_user_alias", {"p_line_user_id": line_user_id}
+        ).execute().data
         if claimed_users and claimed_users[0]["id"] != current_user["id"]:
             raise HTTPException(409, "このLINEアカウントは別のAmongGayアカウントに登録済みです。")
-        if claimed_aliases and claimed_aliases[0]["user_id"] != current_user["id"]:
+        if claimed_alias_user_id and claimed_alias_user_id != current_user["id"]:
             raise HTTPException(409, "このLINEアカウントは別のAmongGayアカウントに連携済みです。")
-        if not claimed_users and not claimed_aliases:
-            db().schema("private").table("user_line_aliases").insert({
-                "line_user_id": line_user_id,
-                "user_id": current_user["id"],
-            }).execute()
+        if not claimed_users and not claimed_alias_user_id:
+            linked_user_id = db().rpc(
+                "claim_line_user_alias",
+                {"p_line_user_id": line_user_id, "p_user_id": current_user["id"]},
+            ).execute().data
+            if linked_user_id != current_user["id"]:
+                raise HTTPException(409, "このLINEアカウントは別のAmongGayアカウントに連携済みです。")
         response = RedirectResponse("/settings?account_link=success", status_code=303)
         response.delete_cookie("ag_oauth", path="/")
         return response
@@ -454,17 +455,10 @@ async def auth_callback(request: Request, code: str | None = None, state: str | 
     picture_url = profile.get("pictureUrl")
     # Legacy migration aliases: only explicitly mapped LINE accounts resolve to
     # the canonical user. New users continue to use their own LINE identity.
-    aliases = (
-        db().schema("private").table("user_line_aliases")
-        .select("user_id")
-        .eq("line_user_id", line_user_id)
-        .limit(1)
-        .execute()
-        .data
-        or []
-    )
-    if aliases:
-        canonical_user_id = aliases[0]["user_id"]
+    canonical_user_id = db().rpc(
+        "resolve_line_user_alias", {"p_line_user_id": line_user_id}
+    ).execute().data
+    if canonical_user_id:
         update_data = {
             "display_name": display_name,
             "picture_url": picture_url,
