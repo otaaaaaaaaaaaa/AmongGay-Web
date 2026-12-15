@@ -14,7 +14,7 @@ from urllib.parse import quote, urlencode
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect, UploadFile, File
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -280,6 +280,10 @@ class NotificationSettingsBody(BaseModel):
     preferences: dict[str, bool]
 
 
+class ProfileSettingsBody(BaseModel):
+    display_name: str = Field(min_length=1, max_length=24)
+
+
 @app.get("/health")
 async def health():
     missing = []
@@ -459,11 +463,14 @@ async def auth_callback(request: Request, code: str | None = None, state: str | 
         "resolve_line_user_alias", {"p_line_user_id": line_user_id}
     ).execute().data
     if canonical_user_id:
+        existing_profile = db().table("users").select("profile_customized").eq("id", canonical_user_id).maybe_single().execute().data or {}
         update_data = {
-            "display_name": display_name,
-            "picture_url": picture_url,
+            "line_display_name": display_name,
+            "line_picture_url": picture_url,
             "last_login_at": now_utc().isoformat(),
         }
+        if not existing_profile.get("profile_customized", False):
+            update_data.update({"display_name": display_name, "picture_url": picture_url})
         if ADMIN_LINE_USER_ID and line_user_id == ADMIN_LINE_USER_ID:
             update_data["is_admin"] = True
         saved = (
@@ -478,6 +485,9 @@ async def auth_callback(request: Request, code: str | None = None, state: str | 
             "line_user_id": line_user_id,
             "display_name": display_name,
             "picture_url": picture_url,
+            "line_display_name": display_name,
+            "line_picture_url": picture_url,
+            "profile_customized": False,
             "last_login_at": now_utc().isoformat(),
         }
         if ADMIN_LINE_USER_ID and line_user_id == ADMIN_LINE_USER_ID:
@@ -502,6 +512,59 @@ async def auth_logout():
 @app.get("/api/me")
 async def api_me(user: dict = Depends(require_user)):
     return {"user": user, "is_admin": user_is_admin(user)}
+
+
+@app.put("/api/me/profile")
+async def update_my_profile(body: ProfileSettingsBody, user: dict = Depends(require_user)):
+    display_name = body.display_name.strip()
+    if not display_name:
+        raise HTTPException(400, "表示名を入力してください。")
+    saved = db().table("users").update({"display_name": display_name, "profile_customized": True}).eq("id", user["id"]).execute().data
+    if not saved:
+        raise HTTPException(500, "プロフィールを保存できませんでした。")
+    return {"ok": True, "user": saved[0]}
+
+
+@app.post("/api/me/avatar")
+async def upload_my_avatar(file: UploadFile = File(...), user: dict = Depends(require_user)):
+    content_type = (file.content_type or "").lower()
+    allowed = {
+        "image/jpeg": (".jpg", lambda b: b.startswith(bytes.fromhex("FFD8FF"))),
+        "image/png": (".png", lambda b: b.startswith(bytes.fromhex("89504E470D0A1A0A"))),
+        "image/webp": (".webp", lambda b: len(b) >= 12 and b[:4] == b"RIFF" and b[8:12] == b"WEBP"),
+    }
+    if content_type not in allowed:
+        raise HTTPException(415, "JPEG・PNG・WebP画像を選択してください。")
+    data = await file.read(5 * 1024 * 1024 + 1)
+    if not data or len(data) > 5 * 1024 * 1024:
+        raise HTTPException(413, "画像は5MB以下にしてください。")
+    extension, validator = allowed[content_type]
+    if not validator(data):
+        raise HTTPException(415, "画像ファイルの形式を確認できませんでした。")
+    path = f"{user['id']}/{secrets.token_hex(12)}{extension}"
+    try:
+        storage = db().storage.from_("user-avatars")
+        storage.upload(path, data, file_options={"content-type": content_type, "cache-control": "31536000", "upsert": "true"})
+        public_url = storage.get_public_url(path)
+        saved = db().table("users").update({"picture_url": public_url, "profile_customized": True}).eq("id", user["id"]).execute().data
+        if not saved:
+            raise RuntimeError("profile update returned no row")
+    except Exception:
+        log.exception("avatar upload failed")
+        raise HTTPException(500, "アイコンを保存できませんでした。")
+    return {"ok": True, "picture_url": public_url}
+
+
+@app.post("/api/me/profile/reset")
+async def reset_my_profile(user: dict = Depends(require_user)):
+    saved = db().table("users").update({
+        "display_name": user.get("line_display_name") or "プレイヤー",
+        "picture_url": user.get("line_picture_url"),
+        "profile_customized": False,
+    }).eq("id", user["id"]).execute().data
+    if not saved:
+        raise HTTPException(500, "LINEプロフィールに戻せませんでした。")
+    return {"ok": True}
 
 
 @app.get("/api/notifications/config")
