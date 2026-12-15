@@ -1,4 +1,6 @@
 const $ = (id) => document.getElementById(id);
+const profileAvatar=document.querySelector('.user-avatar img[data-fallback]');
+if(profileAvatar){profileAvatar.addEventListener('error',()=>{const fallback=document.createElement('span');fallback.className='avatar small avatar-fallback';fallback.textContent=profileAvatar.dataset.fallback||'？';profileAvatar.replaceWith(fallback);},{once:true});}
 const notice = (message, bad=false) => { $('notice').textContent = message; $('notice').className = 'notice ' + (bad ? 'error' : ''); };
 async function api(url, options={}) {
   const response = await fetch(url, {credentials:'same-origin', headers:{'Content-Type':'application/json', ...(options.headers||{})}, ...options});
