@@ -240,7 +240,6 @@ class WSManager:
 
 
 class CreateRoomBody(BaseModel):
-    room_name: str = Field(default="", max_length=40)
     max_players: int = Field(default=10, ge=3, le=50)
 
 
@@ -560,7 +559,7 @@ async def test_notification(user: dict = Depends(require_user)):
 
 @app.get("/api/rooms")
 async def list_rooms(user: dict = Depends(require_user)):
-    rows = db().table("rooms").select("id,room_code,room_name,owner_id,status,max_players,created_at").in_("status", ["waiting", "running"]).order("created_at", desc=True).limit(50).execute().data or []
+    rows = db().table("rooms").select("id,room_code,owner_id,status,max_players,created_at").in_("status", ["waiting", "running"]).order("created_at", desc=True).limit(50).execute().data or []
     output = []
     for room in rows:
         members = db().table("room_members").select("id", count="exact").eq("room_id", room["id"]).execute()
@@ -593,8 +592,7 @@ async def create_room(body: CreateRoomBody, user: dict = Depends(require_user)):
     for _ in range(10):
         code = "".join(secrets.choice(alphabet) for _ in range(6))
         try:
-            room_name = body.room_name.strip() or "ルーム"
-            inserted = db().table("rooms").insert({"room_code": code, "room_name": room_name, "owner_id": user["id"], "status": "waiting", "max_players": body.max_players}).execute().data
+            inserted = db().table("rooms").insert({"room_code": code, "owner_id": user["id"], "status": "waiting", "max_players": body.max_players}).execute().data
             room = inserted[0]
             db().table("room_members").insert({"room_id": room["id"], "user_id": user["id"], "member_role": "owner"}).execute()
             templates = db().table("task_catalog").select("name,enabled").eq("enabled", True).execute().data or []
