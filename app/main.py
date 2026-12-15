@@ -606,6 +606,14 @@ async def join_room(code: str, user: dict = Depends(require_user)):
             ).eq("user_id", user["id"]).execute()
             add_event(room["id"], f"{user['display_name']}がクルーとして途中参加しました。")
             joined_game = True
+        elif room["status"] == "running" and already_in_game:
+            # A player row takes precedence over a stale spectator membership.
+            # This repairs users who were previously promoted in the game data
+            # but still appear as spectators in the room member list.
+            db().table("room_members").update({"member_role": "member"}).eq(
+                "room_id", room["id"]
+            ).eq("user_id", user["id"]).eq("member_role", "spectator").execute()
+            joined_game = True
         elif joined_now:
             if room["status"] == "running":
                 add_event(room["id"], f"{user['display_name']}が観戦者として参加しました。")
