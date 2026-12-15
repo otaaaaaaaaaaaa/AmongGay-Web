@@ -28,6 +28,7 @@ const activeTasks=roomTasks.filter(t=>t.enabled).length;
 $('taskSettingHint').textContent=activeTasks<3?'ゲーム開始には有効なタスクがあと'+(3-activeTasks)+'種類必要です。':'ゲーム開始できます。';
 $('gamePanel').classList.toggle('hidden',!session||session.status==='waiting');
 $('endGame').classList.toggle('hidden',!owner||!session||session.status!=='running');
+$('closeRoom').classList.toggle('hidden',!owner||room.status==='closed'||(session&&session.status==='running'));
 if(session){$('phasePill').textContent=session.status==='finished'?'終了':session.meeting_end_at?'会議中':'進行中';$('roleCard').innerHTML='';if(me){$('roleCard').append(el('div','role-label','あなたの役職'));$('roleCard').append(el('div','role-name',me.role==='imposter'?'チンポスター':'アナルー'));if(me.role==='imposter'&&me.imposter_teammates?.length)$('roleCard').append(el('p','muted','仲間：'+me.imposter_teammates.join('、')));if(!me.alive)$('roleCard').append(el('p','dead-label','あなたは脱落しています'));}else if(state.spectator){$('roleCard').append(el('div','role-label','観戦モード'));$('roleCard').append(el('div','role-name','観戦者'));$('roleCard').append(el('p','muted','試合には参加せず、進行状況を確認できます。'));}else{$('roleCard').append(el('div','role-label','ルーム参加記録あり'));$('roleCard').append(el('div','role-name','参加者'));$('roleCard').append(el('p','muted','ルーム参加記録は確認できましたが、この試合の参加データがありません。安全に復元できる状態になるまで、観戦者には変更しません。'));}
 const total=session.total_tasks||0,done=session.completed_tasks||0;$('taskProgress').textContent=`全体タスク ${done}/${total}`;
 $('taskList').innerHTML='';if(me?.tasks?.length){$('taskList').append(el('h3','','あなたのタスク'));for(const t of me.tasks){const row=el('div','task-item');row.append(el('span','',`${t.number}. ${t.name}`));const btn=el('button','button tiny-button '+(t.completed?'done':'secondary'),t.completed?'完了':'完了にする');btn.disabled=t.completed||session.status!=='running'||!!session.meeting_end_at||(me.role==='imposter'&&!me.alive);btn.onclick=()=>act(`/api/rooms/${code}/tasks/${t.number}/complete`);row.append(btn);$('taskList').append(row);}}
@@ -44,6 +45,7 @@ $('addRoomTask').onclick=async()=>{const input=$('newRoomTask');const name=input
 $('newRoomTask').addEventListener('keydown',e=>{if(e.key==='Enter')$('addRoomTask').click();});
 $('startGame').onclick=async()=>{const n=Number($('imposterCount').value);if(!confirm(`${n}人のチンポスターでゲームを開始しますか？`))return;await act(`/api/rooms/${code}/start`,{imposter_count:n});};
 $('endGame').onclick=async()=>{if(confirm('ゲームを終了しますか？'))await act(`/api/rooms/${code}/end`);};
+$('closeRoom').onclick=async()=>{if(!confirm('このルームを解散しますか？\n解散後は参加者がこのルームを利用できなくなります。'))return;try{await api(`/api/rooms/${code}/close`,{method:'POST'});location.href='/home';}catch(e){note(e.message,true);}};
 $('leaveRoom').onclick=async()=>{if(!confirm('ルームから退出しますか？'))return;try{await api(`/api/rooms/${code}/leave`,{method:'POST'});location.href='/home';}catch(e){note(e.message,true);}};
 $('copyCode').onclick=async()=>{try{await navigator.clipboard.writeText(code);note('ルームIDをコピーしました。');}catch(e){note('コピーできませんでした。',true);}};
 $('refreshState').onclick=load;
