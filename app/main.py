@@ -665,17 +665,6 @@ async def test_notification(user: dict = Depends(require_user)):
     return {"ok": True}
 
 
-@app.get("/api/rooms")
-async def list_rooms(user: dict = Depends(require_user)):
-    rows = db().table("rooms").select("id,room_code,owner_id,status,max_players,created_at").in_("status", ["waiting", "running"]).order("created_at", desc=True).limit(50).execute().data or []
-    output = []
-    for room in rows:
-        members = db().table("room_members").select("id", count="exact").eq("room_id", room["id"]).execute()
-        room["member_count"] = members.count or 0
-        output.append(room)
-    return {"rooms": output}
-
-
 @app.get("/api/my-rooms")
 async def my_rooms(user: dict = Depends(require_user)):
     memberships = db().table("room_members").select("room_id,member_role,joined_at").eq("user_id", user["id"]).order("joined_at", desc=True).execute().data or []
