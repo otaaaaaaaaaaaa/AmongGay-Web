@@ -895,6 +895,10 @@ def safe_game_state(room: dict, user: dict) -> dict:
         state["me"] = {"role": me.get("role"), "alive": me.get("alive"), "tasks": me.get("tasks") or [], "completed_tasks": me.get("completed_tasks", 0), "vote": me.get("vote")}
         if me.get("role") == "imposter":
             state["me"]["imposter_teammates"] = [p["display_name"] for p in players if p.get("role") == "imposter" and p["user_id"] != user["id"]]
+            state["kill_targets"] = [
+                {"user_id": p["user_id"], "display_name": p["display_name"]}
+                for p in players if p.get("role") == "crew" and p.get("alive")
+            ]
     else:
         state["me"] = None
     return state
