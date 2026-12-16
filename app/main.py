@@ -1086,7 +1086,9 @@ async def finish_game(room: dict, message: str):
             "kill_notify_at": None, "kill_target_user_id": None,
             "kill_actor_user_id": None, "updated_at": now_utc().isoformat(),
         }).eq("id", session["id"]).execute()
-    # Keep the room open for another round. Existing spectators can now join the next game.
+    # A spectator is only excluded from the round currently in progress.
+    # Once the round ends, promote them so they can join the next round normally.
+    db().table("room_members").update({"member_role": "member"}).eq("room_id", room["id"]).eq("member_role", "spectator").execute()
     db().table("rooms").update({"status": "waiting"}).eq("id", room["id"]).execute()
     add_event(room["id"], message, "result")
     await send_room_push(room["id"], "game_end", "ゲーム終了", message[:180], f"/rooms/{quote(room['room_code'], safe='')}")
