@@ -842,10 +842,14 @@ async def request_room_identity(code: str, body: dict, user: dict = Depends(requ
     rows = db().table("users").select("id,display_name").eq("id", candidate_id).limit(1).execute().data or []
     if not rows or rows[0].get("display_name") != user.get("display_name"):
         raise HTTPException(409, "表示名が一致しません。もう一度ルームに参加してください。")
-    db().schema("private").table("room_identity_requests").insert({
-        "room_id": room["id"], "requester_user_id": user["id"],
-        "canonical_user_id": candidate_id, "status": "pending",
-    }).execute()
+    pending = db().schema("private").table("room_identity_requests").select("id").eq(
+        "room_id", room["id"]).eq("requester_user_id", user["id"]).eq(
+        "canonical_user_id", candidate_id).eq("status", "pending").limit(1).execute().data or []
+    if not pending:
+        db().schema("private").table("room_identity_requests").insert({
+            "room_id": room["id"], "requester_user_id": user["id"],
+            "canonical_user_id": candidate_id, "status": "pending",
+        }).execute()
     await send_push_to_users([candidate_id], "room_activity", "本人確認のお願い",
         f"ルーム {room['room_code']} に同じ表示名の参加希望者がいます。ルーム内で承認してください。",
         f"/rooms/{quote(room['room_code'], safe='')}", force=True)
@@ -862,6 +866,8 @@ async def respond_room_identity(code: str, request_id: str, body: dict, user: di
         raise HTTPException(404, "本人確認リクエストが見つかりません。")
     request_row = rows[0]
     approved = bool(body.get("approved"))
+    if approved and get_member(room["id"], request_row["requester_user_id"]):
+        raise HTTPException(409, "参加希望者はすでに別参加者としてこのルームに参加しています。")
     if approved:
         # Keep all identity and game data unchanged; map this account only inside this room.
         db().schema("private").table("room_identity_links").insert({
@@ -892,7 +898,14 @@ async def invite_page(request: Request, code: str):
 @app.post("/invite/{code}/join")
 async def accept_room_invite(code: str, request: Request):
     user = require_user(request)
-    await join_room(code, user)
+    result = await join_room(code, user=user)
+    if result.get("needs_identity_confirmation"):
+        room = get_room(code)
+        count = db().table("room_members").select("id", count="exact").eq("room_id", room["id"]).execute().count or 0
+        return templates.TemplateResponse(request=request, name="invite.html", context={
+            "request": request, "user": user, "room": room, "member_count": count,
+            "already_member": False, "identity_candidate": result["candidate"],
+        })
     return RedirectResponse("/rooms/" + quote(code.upper(), safe=""), status_code=303)
 
 
