@@ -141,14 +141,10 @@ def get_room(code: str) -> dict:
 
 
 def room_identity_user_id(room_id: str, user_id: str) -> str:
-    rows = (
-        db().schema("private").table("room_identity_links")
-        .select("canonical_user_id")
-        .eq("room_id", room_id)
-        .eq("alias_user_id", user_id)
-        .limit(1).execute().data or []
-    )
-    return rows[0]["canonical_user_id"] if rows else user_id
+    resolved = db().rpc("resolve_room_identity_user", {
+        "p_room_id": room_id, "p_user_id": user_id
+    }).execute().data
+    return resolved or user_id
 
 
 def get_member(room_id: str, user_id: str) -> dict | None:
@@ -842,14 +838,13 @@ async def request_room_identity(code: str, body: dict, user: dict = Depends(requ
     rows = db().table("users").select("id,display_name").eq("id", candidate_id).limit(1).execute().data or []
     if not rows or rows[0].get("display_name") != user.get("display_name"):
         raise HTTPException(409, "表示名が一致しません。もう一度ルームに参加してください。")
-    pending = db().schema("private").table("room_identity_requests").select("id").eq(
-        "room_id", room["id"]).eq("requester_user_id", user["id"]).eq(
-        "canonical_user_id", candidate_id).eq("status", "pending").limit(1).execute().data or []
-    if not pending:
-        db().schema("private").table("room_identity_requests").insert({
-            "room_id": room["id"], "requester_user_id": user["id"],
-            "canonical_user_id": candidate_id, "status": "pending",
+    try:
+        db().rpc("create_room_identity_request", {
+            "p_room_id": room["id"], "p_requester_user_id": user["id"],
+            "p_canonical_user_id": candidate_id,
         }).execute()
+    except Exception as exc:
+        raise HTTPException(409, "本人確認リクエストを作成できませんでした。") from exc
     await send_push_to_users([candidate_id], "room_activity", "本人確認のお願い",
         f"ルーム {room['room_code']} に同じ表示名の参加希望者がいます。ルーム内で承認してください。",
         f"/rooms/{quote(room['room_code'], safe='')}", force=True)
@@ -860,23 +855,13 @@ async def request_room_identity(code: str, body: dict, user: dict = Depends(requ
 async def respond_room_identity(code: str, request_id: str, body: dict, user: dict = Depends(require_user)):
     room = get_room(code)
     require_member(room, user)
-    rows = db().schema("private").table("room_identity_requests").select("*").eq(
-        "id", request_id).eq("room_id", room["id"]).eq("canonical_user_id", user["id"]).eq("status", "pending").limit(1).execute().data or []
-    if not rows:
-        raise HTTPException(404, "本人確認リクエストが見つかりません。")
-    request_row = rows[0]
     approved = bool(body.get("approved"))
-    if approved and get_member(room["id"], request_row["requester_user_id"]):
-        raise HTTPException(409, "参加希望者はすでに別参加者としてこのルームに参加しています。")
-    if approved:
-        # Keep all identity and game data unchanged; map this account only inside this room.
-        db().schema("private").table("room_identity_links").insert({
-            "room_id": room["id"], "alias_user_id": request_row["requester_user_id"],
-            "canonical_user_id": user["id"],
-        }).execute()
-    db().schema("private").table("room_identity_requests").update({
-        "status": "approved" if approved else "rejected", "decided_at": now_utc().isoformat(),
-    }).eq("id", request_id).execute()
+    result = db().rpc("respond_room_identity_request", {
+        "p_room_id": room["id"], "p_request_id": request_id,
+        "p_canonical_user_id": user["id"], "p_approved": approved,
+    }).execute().data
+    if not result:
+        raise HTTPException(404, "本人確認リクエストが見つからないか、すでに処理されています。")
     add_event(room["id"], "同じ表示名の本人確認が承認されました。" if approved else "同じ表示名の本人確認は承認されませんでした。")
     await broadcast(room["room_code"])
     return {"ok": True, "approved": approved}
@@ -966,7 +951,10 @@ def safe_game_state(room: dict, user: dict) -> dict:
     state = {"room": {"room_code": room["room_code"], "status": room["status"], "owner_id": room["owner_id"], "max_players": room["max_players"]}, "members": room_players(room["id"]), "players": public_players, "events": list(reversed(events)), "room_tasks": room_tasks, "session": None, "member_role": membership.get("member_role") if membership else None, "spectator": is_spectator}
     if session:
         state["session"] = {k: session.get(k) for k in ["status", "phase", "imposter_count", "total_tasks", "completed_tasks", "meeting_end_at", "sabotage_text", "sabotage_end_at", "kill_notify_at"]}
-    pending_identity = db().schema("private").table("room_identity_requests").select("id,requester_user_id,created_at").eq("room_id", room["id"]).eq("canonical_user_id", room_identity_user_id(room["id"], user["id"])).eq("status", "pending").execute().data or []
+    pending_identity = db().rpc("list_room_identity_requests", {
+        "p_room_id": room["id"],
+        "p_canonical_user_id": room_identity_user_id(room["id"], user["id"]),
+    }).execute().data or []
     state["identity_requests"] = pending_identity
     if me:
         state["me"] = {"role": me.get("role"), "alive": me.get("alive"), "tasks": me.get("tasks") or [], "completed_tasks": me.get("completed_tasks", 0), "vote": me.get("vote")}
