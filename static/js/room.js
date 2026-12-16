@@ -56,7 +56,7 @@ if(session.sabotage_end_at&&me.alive){const resolve=el('button','button primary'
 $('sabotageBox').classList.toggle('hidden',!session.sabotage_end_at);$('sabotageBox').textContent=session.sabotage_end_at?`サボタージュ発生：${session.sabotage_text||''}（制限時間あり）`:'';
 if(session.kill_notify_at){const t=new Date(session.kill_notify_at);$('taskProgress').textContent+=` ・脱落通知予定 ${t.toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})}`;}
 }
-$('events').innerHTML='';for(const e of state.events||[]){const item=el('div','event-item');item.append(el('p','',e.message));if(e.created_at)item.append(el('small','',new Date(e.created_at).toLocaleString('ja-JP')));$('events').append(item);}if(!state.events?.length)$('events').append(el('p','muted','まだログはありません。'));
+$('events').innerHTML='';const orderedEvents=[...(state.events||[])].sort((a,b)=>(Date.parse(b.created_at||'')||0)-(Date.parse(a.created_at||'')||0));for(const e of orderedEvents){const item=el('div','event-item');item.append(el('p','',e.message));if(e.created_at)item.append(el('small','',new Date(e.created_at).toLocaleString('ja-JP')));$('events').append(item);}if(!orderedEvents.length)$('events').append(el('p','muted','まだログはありません。'));
 }
 async function load(){try{state=await api(`/api/rooms/${codePath}/state`);render();}catch(e){note(e.message,true);}}
 $('addRoomTask').onclick=async()=>{const input=$('newRoomTask');const name=input.value.trim();if(!name){note('タスク名を入力してください。',true);return;}try{await api(`/api/rooms/${codePath}/tasks`,{method:'POST',body:JSON.stringify({name})});input.value='';await load();note('タスクを追加しました。');}catch(e){note(e.message,true);}};
