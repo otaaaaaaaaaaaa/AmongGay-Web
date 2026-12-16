@@ -10,7 +10,23 @@ function render(){if(!state)return;const room=state.room,me=state.me,session=sta
 $('roomCodeTitle').textContent=room.room_code;
 $('roomStatus').textContent=room.status==='waiting'?'参加者募集中':room.status==='running'?'ゲーム進行中':room.status==='finished'?'ゲーム終了':'ルーム終了';
 $('memberCount').textContent=`${state.members.length}/${room.max_players}人`;
-$('members').innerHTML='';for(const m of state.members){const row=el('div','member-item');row.append(avatarElement(m.picture_url,m.display_name));const name=el('span','',m.display_name);row.append(name);if(m.user_id===room.owner_id)row.append(el('span','owner-tag','OWNER'));if(m.member_role==='spectator')row.append(el('span','owner-tag','観戦'));$('members').append(row);}
+$('members').innerHTML='';
+for(const m of state.members){
+ const row=el('div','member-item');row.append(avatarElement(m.picture_url,m.display_name));
+ const name=el('span','',m.display_name);row.append(name);
+ if(m.user_id===room.owner_id)row.append(el('span','owner-tag','OWNER'));
+ if(m.member_role==='spectator')row.append(el('span','owner-tag','観戦'));
+ $('members').append(row);
+}
+for(const req of (state.identity_requests||[])){
+ const row=el('div','member-item');
+ row.append(el('span','', '同じ表示名の参加希望者が、あなたのアカウントか確認しています。'));
+ const approve=el('button','button tiny-button primary','自分だと承認');
+ approve.onclick=async()=>{try{await api(`/api/rooms/${codePath}/identity/respond/${req.id}`,{method:'POST',body:JSON.stringify({approved:true})});await load();note('このルーム内でのアカウント紐付けを承認しました。');}catch(e){note(e.message,true);}};
+ const reject=el('button','button tiny-button secondary','別人');
+ reject.onclick=async()=>{try{await api(`/api/rooms/${codePath}/identity/respond/${req.id}`,{method:'POST',body:JSON.stringify({approved:false})});await load();note('別人として処理しました。');}catch(e){note(e.message,true);}};
+ row.append(approve,reject);$('members').append(row);
+}
 $('lobbyControls').classList.toggle('hidden',room.status!=='waiting'||!owner);
 $('taskSettings').classList.toggle('hidden',room.status!=='waiting'||!owner);
 const roomTasks=state.room_tasks||[];
