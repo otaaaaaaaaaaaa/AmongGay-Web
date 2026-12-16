@@ -344,3 +344,17 @@ a.user-mini:active{background:#f4f4f5}a.user-mini:focus-visible{outline:2px soli
 a:focus-visible,button:focus-visible{outline:2px solid rgba(185,39,59,.7);outline-offset:2px}
 @media(min-width:600px){.page{padding-top:32px}.panel{padding:19px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+
+/* Keep the participant heading/count visible while the participant list scrolls independently. */
+.room-page #members.member-list{
+  max-height:280px;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+  padding-right:5px;
+  scrollbar-width:thin;
+  scrollbar-color:#d4d4d9 transparent;
+}
+.room-page #members.member-list::-webkit-scrollbar{width:5px}
+.room-page #members.member-list::-webkit-scrollbar-thumb{background:#d4d4d9;border-radius:99px}
