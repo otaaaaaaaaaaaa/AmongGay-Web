@@ -6,7 +6,38 @@
 <main class="page">
 <section class="welcome"><p class="eyebrow">ROOM INVITATION</p><h1>ルームに招待されています</h1><p class="muted">招待されたルームを確認して参加できます。</p></section>
 <section class="panel"><p class="eyebrow">ROOM ID</p><h2>{{ room.room_code }}</h2><p class="muted">{{ member_count }}/{{ room.max_players }}人 ・ {{ "ゲーム進行中" if room.status == "running" else "参加者募集中" }}</p>
-{% if already_member %}<p>あなたはすでにこのルームに参加しています。</p><a class="button primary full" href="/rooms/{{ room.room_code|urlencode }}">ルームを開く</a>
+{% if identity_candidate %}
+<p>このルームには「{{ identity_candidate.display_name }}」という同じ表示名の参加者がいます。</p>
+<p>この参加者は自分のアカウントですか？本人であれば、既存参加者の承認後にこのルーム内だけで参加データを共有します。</p>
+<div class="stack">
+<button class="button primary full" id="samePerson">自分です（本人確認を依頼）</button>
+<button class="button secondary full" id="differentPerson">別人です（別参加者として参加）</button>
+<p class="muted" id="identityNotice" aria-live="polite"></p>
+</div>
+<script>
+const roomCode={{ room.room_code|tojson }};
+const candidateId={{ identity_candidate.user_id|tojson }};
+async function send(url,body){
+ const response=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.detail||'処理に失敗しました。');
+ return data;
+}
+document.getElementById('samePerson').onclick=async()=>{
+ try{
+  await send('/api/rooms/'+encodeURIComponent(roomCode)+'/identity/request',{candidate_user_id:candidateId});
+  document.getElementById('identityNotice').textContent='既存参加者に確認を依頼しました。承認されたら、この招待リンクをもう一度開いてください。';
+  document.getElementById('samePerson').disabled=true;
+ }catch(e){document.getElementById('identityNotice').textContent=e.message;}
+};
+document.getElementById('differentPerson').onclick=async()=>{
+ try{
+  await send('/api/rooms/'+encodeURIComponent(roomCode)+'/join?separate=true',{});
+  location.href='/rooms/'+encodeURIComponent(roomCode);
+ }catch(e){document.getElementById('identityNotice').textContent=e.message;}
+};
+</script>
+{% elif already_member %}<p>あなたはすでにこのルームに参加しています。</p><a class="button primary full" href="/rooms/{{ room.room_code|urlencode }}">ルームを開く</a>
 {% else %}<form method="post" action="/invite/{{ room.room_code|urlencode }}/join"><button class="button primary full" type="submit">このルームに参加する</button></form>{% endif %}
 </section><p class="muted tiny">知らない相手から届いた招待リンクには注意してください。</p>
 </main></body></html>
