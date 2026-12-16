@@ -28,7 +28,24 @@ async function loadMyRooms(){
   } catch(e){list.textContent=e.message;}
 }
 $('createRoom').onclick=async()=>{try{const data=await api('/api/rooms',{method:'POST',body:JSON.stringify({max_players:Number($('maxPlayers').value)})});location.href=`/rooms/${encodeURIComponent(data.room.room_code)}`;}catch(e){notice(e.message,true);}};
-$('joinRoom').onclick=async()=>{const code=$('roomCode').value.trim().toUpperCase();if(!/^[A-Z0-9!?_-]{1,7}$/.test(code)){notice('ルームIDを確認してください。',true);return;}const path=encodeURIComponent(code);try{await api(`/api/rooms/${path}/join`,{method:'POST'});location.href=`/rooms/${path}`;}catch(e){notice(e.message,true);}};
+$('joinRoom').onclick=async()=>{
+  const code=$('roomCode').value.trim().toUpperCase();
+  if(!/^[A-Z0-9!?_-]{1,7}$/.test(code)){notice('ルームIDを確認してください。',true);return;}
+  const path=encodeURIComponent(code);
+  try{
+    let result=await api(`/api/rooms/${path}/join`,{method:'POST'});
+    if(result.needs_identity_confirmation){
+      const same=confirm(`このルームには「${result.candidate.display_name}」という同じ表示名の参加者がいます。\n\nこの人は自分ですか？\n\n「OK」：本人確認を依頼する\n「キャンセル」：別人として参加する`);
+      if(same){
+        await api(`/api/rooms/${path}/identity/request`,{method:'POST',body:JSON.stringify({candidate_user_id:result.candidate.user_id})});
+        notice('既存参加者に本人確認を依頼しました。承認後、もう一度ルームIDを入力して参加してください。');
+        return;
+      }
+      result=await api(`/api/rooms/${path}/join?separate=true`,{method:'POST'});
+    }
+    if(result.ok)location.href=`/rooms/${path}`;
+  }catch(e){notice(e.message,true);}
+};
 $('roomCode').addEventListener('input',e=>e.target.value=e.target.value.toUpperCase().replace(/[^A-Z0-9!?_-]/g,'').slice(0,7));
 $('refreshMyRooms').onclick=loadMyRooms; loadMyRooms();
 
