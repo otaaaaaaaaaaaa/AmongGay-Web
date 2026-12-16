@@ -140,12 +140,24 @@ def get_room(code: str) -> dict:
     return result
 
 
+def room_identity_user_id(room_id: str, user_id: str) -> str:
+    rows = (
+        db().schema("private").table("room_identity_links")
+        .select("canonical_user_id")
+        .eq("room_id", room_id)
+        .eq("alias_user_id", user_id)
+        .limit(1).execute().data or []
+    )
+    return rows[0]["canonical_user_id"] if rows else user_id
+
+
 def get_member(room_id: str, user_id: str) -> dict | None:
+    effective_id = room_identity_user_id(room_id, user_id)
     rows = (
         db().table("room_members")
         .select("*")
         .eq("room_id", room_id)
-        .eq("user_id", user_id)
+        .eq("user_id", effective_id)
         .limit(1)
         .execute()
         .data
@@ -155,14 +167,18 @@ def get_member(room_id: str, user_id: str) -> dict | None:
 
 
 def require_member(room: dict, user: dict) -> dict:
-    member = get_member(room["id"], user["id"])
+    effective_id = room_identity_user_id(room["id"], user["id"])
+    member = get_member(room["id"], effective_id)
     if not member and not user_is_admin(user):
         raise HTTPException(403, "このルームの参加者ではありません。")
+    # Resolve only in this request's in-memory user object. The global account is untouched.
+    user["id"] = effective_id
     return member or {"member_role": "admin"}
 
 
 def is_room_owner(room: dict, user: dict) -> bool:
-    return room.get("owner_id") == user.get("id") or user_is_admin(user)
+    effective_id = room_identity_user_id(room["id"], user.get("id"))
+    return room.get("owner_id") == effective_id or user_is_admin(user)
 
 
 def add_event(room_id: str, message: str, event_type: str = "info") -> None:
@@ -709,41 +725,60 @@ async def create_room(body: CreateRoomBody, user: dict = Depends(require_user)):
 
 
 @app.post("/api/rooms/{code}/join")
-async def join_room(code: str, user: dict = Depends(require_user)):
+async def join_room(code: str, separate: bool = False, user: dict = Depends(require_user)):
     room = get_room(code)
     if room["status"] not in ["waiting", "running"]:
         raise HTTPException(409, "このルームは現在参加できません。")
 
+    effective_id = room_identity_user_id(room["id"], user["id"])
+    existing = get_member(room["id"], effective_id)
+    if existing:
+        user["id"] = effective_id
+    else:
+        # Exact-name matches are a prompt only; never merge automatically.
+        members = room_players(room["id"])
+        matches = [
+            m for m in members
+            if m.get("display_name") == user.get("display_name")
+            and m.get("user_id") != user["id"]
+        ]
+        if matches and not separate:
+            candidate = matches[0]
+            return {
+                "needs_identity_confirmation": True,
+                "candidate": {
+                    "user_id": candidate["user_id"],
+                    "display_name": candidate.get("display_name") or user["display_name"],
+                },
+            }
+
     joined_now = False
     joined_game = False
     async with room_lock(room["id"]):
-        # Refresh the room under the lock so a concurrent round transition
-        # cannot leave a late joiner with a stale role.
         room = get_room(code)
-        existing = get_member(room["id"], user["id"])
+        effective_id = room_identity_user_id(room["id"], user["id"])
+        user["id"] = effective_id
+        existing = get_member(room["id"], effective_id)
         session = game_session(room["id"]) if room["status"] == "running" else None
         player_rows = (
             db().table("players").select("id").eq("room_id", room["id"])
-            .eq("user_id", user["id"]).limit(1).execute().data or []
+            .eq("user_id", effective_id).limit(1).execute().data or []
         )
         already_in_game = bool(player_rows)
-
         can_join_running_game = bool(
-            session
-            and session.get("status") == "running"
+            session and session.get("status") == "running"
             and session.get("phase") == "playing"
             and not session.get("meeting_end_at")
             and not session.get("sabotage_end_at")
             and not session.get("kill_notify_at")
         )
-
         if not existing:
             count = db().table("room_members").select("id", count="exact").eq("room_id", room["id"]).execute().count or 0
             if count >= room["max_players"]:
                 raise HTTPException(409, "ルームが満員です。")
             initial_role = "member" if room["status"] == "waiting" or can_join_running_game else "spectator"
             db().table("room_members").insert({
-                "room_id": room["id"], "user_id": user["id"], "member_role": initial_role
+                "room_id": room["id"], "user_id": effective_id, "member_role": initial_role
             }).execute()
             joined_now = True
 
@@ -755,18 +790,11 @@ async def join_room(code: str, user: dict = Depends(require_user)):
             task_names = [item["name"] for item in enabled if item.get("name")]
             if len(task_names) < 3:
                 raise HTTPException(409, "途中参加用のタスクを用意できません。管理者に連絡してください。")
-
             chosen = random.sample(task_names, 3)
             db().table("players").insert({
-                "room_id": room["id"],
-                "user_id": user["id"],
-                "display_name": user["display_name"],
-                "role": "crew",
-                "alive": True,
-                "tasks": [
-                    {"number": i + 1, "name": name, "completed": False}
-                    for i, name in enumerate(chosen)
-                ],
+                "room_id": room["id"], "user_id": effective_id,
+                "display_name": user["display_name"], "role": "crew", "alive": True,
+                "tasks": [{"number": i + 1, "name": name, "completed": False} for i, name in enumerate(chosen)],
                 "completed_tasks": 0,
             }).execute()
             db().table("game_sessions").update({
@@ -775,22 +803,16 @@ async def join_room(code: str, user: dict = Depends(require_user)):
             }).eq("id", session["id"]).execute()
             db().table("room_members").update({"member_role": "member"}).eq(
                 "room_id", room["id"]
-            ).eq("user_id", user["id"]).execute()
+            ).eq("user_id", effective_id).execute()
             add_event(room["id"], f"{user['display_name']}がアナルーとして途中参加しました。")
             joined_game = True
         elif room["status"] == "running" and already_in_game:
-            # A player row takes precedence over a stale spectator membership.
-            # This repairs users who were previously promoted in the game data
-            # but still appear as spectators in the room member list.
             db().table("room_members").update({"member_role": "member"}).eq(
                 "room_id", room["id"]
-            ).eq("user_id", user["id"]).eq("member_role", "spectator").execute()
+            ).eq("user_id", effective_id).eq("member_role", "spectator").execute()
             joined_game = True
         elif joined_now:
-            if room["status"] == "running":
-                add_event(room["id"], f"{user['display_name']}が観戦者として参加しました。")
-            else:
-                add_event(room["id"], f"{user['display_name']}が参加しました。")
+            add_event(room["id"], f"{user['display_name']}が{'観戦者として' if room['status'] == 'running' else ''}参加しました。")
 
     if joined_now:
         await send_room_push(
@@ -798,20 +820,60 @@ async def join_room(code: str, user: dict = Depends(require_user)):
             f"{user['display_name']}が参加しました。", f"/rooms/{quote(room['room_code'], safe='')}"
         )
     await broadcast(room["room_code"])
-    final_member = get_member(room["id"], user["id"])
-    is_spectator = bool(
-        final_member
-        and final_member.get("member_role") == "spectator"
-        and not (already_in_game or joined_game)
-    )
+    final_member = get_member(room["id"], effective_id)
+    is_spectator = bool(final_member and final_member.get("member_role") == "spectator" and not (already_in_game or joined_game))
     return {
-        "ok": True,
-        "room_code": room["room_code"],
-        "spectator": is_spectator,
-        "joined_game": joined_game,
-        "member_role": final_member.get("member_role") if final_member else None,
+        "ok": True, "room_code": room["room_code"], "spectator": is_spectator,
+        "joined_game": joined_game, "member_role": final_member.get("member_role") if final_member else None,
     }
 
+
+@app.post("/api/rooms/{code}/identity/request")
+async def request_room_identity(code: str, body: dict, user: dict = Depends(require_user)):
+    room = get_room(code)
+    candidate_id = str(body.get("candidate_user_id") or "")
+    if not candidate_id or candidate_id == user["id"]:
+        raise HTTPException(400, "確認対象が正しくありません。")
+    if get_member(room["id"], user["id"]):
+        raise HTTPException(409, "すでにこのルームに参加しています。")
+    candidate = get_member(room["id"], candidate_id)
+    if not candidate:
+        raise HTTPException(404, "確認対象の参加者が見つかりません。")
+    rows = db().table("users").select("id,display_name").eq("id", candidate_id).limit(1).execute().data or []
+    if not rows or rows[0].get("display_name") != user.get("display_name"):
+        raise HTTPException(409, "表示名が一致しません。もう一度ルームに参加してください。")
+    db().schema("private").table("room_identity_requests").insert({
+        "room_id": room["id"], "requester_user_id": user["id"],
+        "canonical_user_id": candidate_id, "status": "pending",
+    }).execute()
+    await send_push_to_users([candidate_id], "room_activity", "本人確認のお願い",
+        f"ルーム {room['room_code']} に同じ表示名の参加希望者がいます。ルーム内で承認してください。",
+        f"/rooms/{quote(room['room_code'], safe='')}", force=True)
+    return {"ok": True, "pending_approval": True}
+
+
+@app.post("/api/rooms/{code}/identity/respond/{request_id}")
+async def respond_room_identity(code: str, request_id: str, body: dict, user: dict = Depends(require_user)):
+    room = get_room(code)
+    require_member(room, user)
+    rows = db().schema("private").table("room_identity_requests").select("*").eq(
+        "id", request_id).eq("room_id", room["id"]).eq("canonical_user_id", user["id"]).eq("status", "pending").limit(1).execute().data or []
+    if not rows:
+        raise HTTPException(404, "本人確認リクエストが見つかりません。")
+    request_row = rows[0]
+    approved = bool(body.get("approved"))
+    if approved:
+        # Keep all identity and game data unchanged; map this account only inside this room.
+        db().schema("private").table("room_identity_links").insert({
+            "room_id": room["id"], "alias_user_id": request_row["requester_user_id"],
+            "canonical_user_id": user["id"],
+        }).execute()
+    db().schema("private").table("room_identity_requests").update({
+        "status": "approved" if approved else "rejected", "decided_at": now_utc().isoformat(),
+    }).eq("id", request_id).execute()
+    add_event(room["id"], "同じ表示名の本人確認が承認されました。" if approved else "同じ表示名の本人確認は承認されませんでした。")
+    await broadcast(room["room_code"])
+    return {"ok": True, "approved": approved}
 
 @app.get("/invite/{code}", response_class=HTMLResponse)
 async def invite_page(request: Request, code: str):
@@ -891,6 +953,8 @@ def safe_game_state(room: dict, user: dict) -> dict:
     state = {"room": {"room_code": room["room_code"], "status": room["status"], "owner_id": room["owner_id"], "max_players": room["max_players"]}, "members": room_players(room["id"]), "players": public_players, "events": list(reversed(events)), "room_tasks": room_tasks, "session": None, "member_role": membership.get("member_role") if membership else None, "spectator": is_spectator}
     if session:
         state["session"] = {k: session.get(k) for k in ["status", "phase", "imposter_count", "total_tasks", "completed_tasks", "meeting_end_at", "sabotage_text", "sabotage_end_at", "kill_notify_at"]}
+    pending_identity = db().schema("private").table("room_identity_requests").select("id,requester_user_id,created_at").eq("room_id", room["id"]).eq("canonical_user_id", room_identity_user_id(room["id"], user["id"])).eq("status", "pending").execute().data or []
+    state["identity_requests"] = pending_identity
     if me:
         state["me"] = {"role": me.get("role"), "alive": me.get("alive"), "tasks": me.get("tasks") or [], "completed_tasks": me.get("completed_tasks", 0), "vote": me.get("vote")}
         if me.get("role") == "imposter":
