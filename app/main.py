@@ -680,6 +680,14 @@ async def test_notification(user: dict = Depends(require_user)):
 @app.get("/api/my-rooms")
 async def my_rooms(user: dict = Depends(require_user)):
     memberships = db().table("room_members").select("room_id,member_role,joined_at").eq("user_id", user["id"]).order("joined_at", desc=True).execute().data or []
+    identity_links = db().rpc("list_room_identity_links_for_alias", {
+        "p_alias_user_id": user["id"]
+    }).execute().data or []
+    canonical_ids = list({item["canonical_user_id"] for item in identity_links if item.get("canonical_user_id")})
+    if canonical_ids:
+        linked_memberships = db().table("room_members").select("room_id,member_role,joined_at").in_("user_id", canonical_ids).execute().data or []
+        known_room_ids = {item["room_id"] for item in memberships}
+        memberships.extend(item for item in linked_memberships if item["room_id"] not in known_room_ids)
     if not memberships:
         log.info("my-rooms: memberships=0 rooms=0")
         return {"rooms": []}
