@@ -1119,6 +1119,8 @@ async def kill_player(code: str, body: KillBody, user: dict = Depends(require_us
             raise HTTPException(403, "生存中のチンポスターのみ実行できます。")
         if not target or not target.get("alive") or target["user_id"] == user["id"]:
             raise HTTPException(400, "対象プレイヤーを選択できません。")
+        if target.get("role") == "imposter":
+            raise HTTPException(400, "チンポスター同士は脱落させられません。")
         notify_at = iso_after(minutes=5)
         db().table("players").update({"alive": False}).eq("id", target["id"]).execute()
         db().table("game_sessions").update({"kill_target_user_id": target["user_id"], "kill_actor_user_id": user["id"], "kill_notify_at": notify_at, "updated_at": now_utc().isoformat()}).eq("id", session["id"]).execute()
