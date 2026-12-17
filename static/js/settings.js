@@ -39,6 +39,11 @@ async function loadNotificationSettings(){
     if(!('serviceWorker' in navigator)||!('PushManager' in window)){notificationStatus('このブラウザはプッシュ通知に対応していません。',true);$('enableNotifications').disabled=true;return;}
     const registration=await navigator.serviceWorker.ready;
     const subscription=await registration.pushManager.getSubscription();
+    // Keep an existing browser subscription synchronized with the server-side
+    // endpoint record whenever settings are opened. This repairs missing DB rows.
+    if(subscription){
+      await api('/api/notifications/subscribe',{method:'POST',body:JSON.stringify(subscription.toJSON())});
+    }
     $('notificationBadge').textContent=subscription?'有効':'未設定';
     notificationStatus(subscription?'この端末で通知を受け取れます。':'通知を有効にすると、この端末に通知が届きます。');
     $('disableNotifications').disabled=!subscription;
