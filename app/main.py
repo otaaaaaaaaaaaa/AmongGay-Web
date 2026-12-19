@@ -502,7 +502,8 @@ async def google_callback(request: Request, code: str | None = None, state: str 
     if not google_sub:
         raise HTTPException(401, "GoogleユーザーIDを取得できませんでした。")
 
-    existing = db().table("users").select("*").eq("google_sub", google_sub).maybe_single().execute().data
+    existing_rows = db().table("users").select("*").eq("google_sub", google_sub).limit(1).execute().data or []
+    existing = existing_rows[0] if existing_rows else None
     if oauth.get("purpose") == "link_google_account":
         current_user = session_user(request)
         if not current_user or current_user.get("id") != oauth.get("uid"):
@@ -533,7 +534,8 @@ async def google_callback(request: Request, code: str | None = None, state: str 
             user = saved[0] if saved else None
         except Exception:
             # A simultaneous first login may have inserted the same Google identity.
-            user = db().table("users").select("*").eq("google_sub", google_sub).maybe_single().execute().data
+            retry_rows = db().table("users").select("*").eq("google_sub", google_sub).limit(1).execute().data or []
+            user = retry_rows[0] if retry_rows else None
         if not user:
             raise HTTPException(500, "ユーザー情報を保存できませんでした。")
     response = RedirectResponse(safe_internal_path(oauth.get("next") or "/home"), status_code=303)
