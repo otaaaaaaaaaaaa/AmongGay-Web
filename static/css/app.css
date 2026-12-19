@@ -360,3 +360,108 @@ a:focus-visible,button:focus-visible{outline:2px solid rgba(185,39,59,.7);outlin
 }
 .room-page #members.member-list::-webkit-scrollbar{width:5px}
 .room-page #members.member-list::-webkit-scrollbar-thumb{background:#d4d4d9;border-radius:99px}
+
+
+/* Tablet layout: use the wider canvas without changing the phone layout. */
+@media (min-width: 760px) {
+  .home-page {
+    width: min(100% - 56px, 1120px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(280px, .85fr);
+    align-items: start;
+    column-gap: 20px;
+    row-gap: 0;
+    padding-top: 34px;
+  }
+  .home-page > .welcome,
+  .home-page > .panel:first-of-type,
+  .home-page > #notice {
+    grid-column: 1 / -1;
+  }
+  .home-page > .panel {
+    min-width: 0;
+    padding: 22px;
+    margin-bottom: 18px;
+  }
+  .home-page > .panel:first-of-type {
+    margin-bottom: 18px;
+  }
+  .home-page > .panel:nth-of-type(2),
+  .home-page > .panel:nth-of-type(3) {
+    grid-column: auto;
+  }
+  .home-page > .button.full,
+  .home-page > form {
+    grid-column: 1 / -1;
+    max-width: 420px;
+    justify-self: start;
+  }
+  .home-page .room-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .room-page {
+    width: min(100% - 56px, 1240px);
+    display: grid;
+    grid-template-columns: minmax(250px, .78fr) minmax(0, 1.5fr);
+    align-items: start;
+    column-gap: 22px;
+    row-gap: 0;
+    padding-top: 30px;
+  }
+  .room-page > .welcome {
+    grid-column: 1 / -1;
+    padding-bottom: 24px;
+  }
+  .room-page > .panel {
+    min-width: 0;
+    padding: 22px;
+    margin-bottom: 18px;
+  }
+  .room-page > #members,
+  .room-page > #lobbyControls,
+  .room-page > #taskSettings {
+    grid-column: 1;
+  }
+  .room-page > #gamePanel,
+  .room-page > .panel:has(#eventScroll) {
+    grid-column: 2;
+  }
+  .room-page #members.member-list {
+    max-height: min(58vh, 620px);
+    height: 420px;
+  }
+  .room-page .event-scroll {
+    max-height: min(52vh, 560px);
+  }
+  .room-page > #endGame,
+  .room-page > #closeRoom,
+  .room-page > #leaveRoom,
+  .room-page > #notice {
+    grid-column: 2;
+  }
+}
+
+@media (min-width: 760px) and (orientation: landscape) {
+  .room-page {
+    grid-template-columns: minmax(270px, .72fr) minmax(0, 1.65fr);
+    column-gap: 26px;
+  }
+  .room-page > .panel {
+    padding: 24px;
+  }
+  .room-page #members.member-list {
+    height: min(58vh, 620px);
+  }
+}
+
+@media (min-width: 760px) and (max-width: 900px) {
+  .room-page {
+    width: min(100% - 36px, 100%);
+    grid-template-columns: minmax(220px, .75fr) minmax(0, 1.25fr);
+    column-gap: 14px;
+  }
+  .room-page > .panel {
+    padding: 16px;
+  }
+}
