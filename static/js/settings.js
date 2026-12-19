@@ -1,3 +1,17 @@
+async function loadLinkedAccounts(){
+  const node=$('linkedAccounts');
+  if(!node)return;
+  const data=await api('/api/me/accounts');
+  const accounts=data.accounts||{};
+  node.innerHTML='';
+  [['LINE',accounts.line],['Google',accounts.google]].forEach(([name,linked])=>{
+    const row=document.createElement('div');
+    row.className='join-row';
+    const label=document.createElement('strong');label.textContent=name;
+    const status=document.createElement('span');status.className='count-pill';status.textContent=linked?'連携済み':'未連携';
+    row.append(label,status);node.append(row);
+  });
+}
 async function loadProfile(){
   const data=await api('/api/me');
   const user=data.user||{};
@@ -25,6 +39,7 @@ if($('profilePanel')){
   $('saveProfile').onclick=saveProfile;
   $('resetProfile').onclick=resetProfile;
   loadProfile().catch(error=>note(error.message,true));
+  loadLinkedAccounts().catch(()=>{const node=$('linkedAccounts');if(node)node.textContent='連携状況を読み込めませんでした。';});
 }
 const notificationKeys=['game_start','game_end','meeting_start','vote_result','death','personal','room_activity','sabotage','task_complete','vote_cast'];
 const notificationLabels={game_start:'ゲーム開始',game_end:'ゲーム終了',meeting_start:'会議・緊急会議開始',vote_result:'投票結果・追放',death:'死亡の公開',personal:'自分に関係する通知',room_activity:'ルーム参加・退出',sabotage:'サボタージュ発生・解除',task_complete:'タスク完了',vote_cast:'投票が行われたとき'};
