@@ -13,6 +13,8 @@ from typing import Any
 from urllib.parse import quote, urlencode
 
 import httpx
+from google.auth.transport.requests import Request as GoogleAuthRequest
+from google.oauth2 import id_token as google_id_token
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect, UploadFile, File
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, Response
@@ -33,10 +35,15 @@ LINE_AUTHORIZE = "https://access.line.me/oauth2/v2.1/authorize"
 LINE_TOKEN = "https://api.line.me/oauth2/v2.1/token"
 LINE_VERIFY = "https://api.line.me/oauth2/v2.1/verify"
 LINE_PROFILE = "https://api.line.me/v2/profile"
+GOOGLE_AUTHORIZE = "https://accounts.google.com/o/oauth2/v2/auth"
+GOOGLE_TOKEN = "https://oauth2.googleapis.com/token"
 
 LINE_CHANNEL_ID = os.getenv("LINE_LOGIN_CHANNEL_ID", "").strip()
 LINE_CHANNEL_SECRET = os.getenv("LINE_LOGIN_CHANNEL_SECRET", "").strip()
 LINE_REDIRECT_URI = os.getenv("LINE_LOGIN_REDIRECT_URI", "").strip()
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
+GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI", "").strip()
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").strip()
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
 SESSION_SECRET = os.getenv("SESSION_SECRET", "").strip()
@@ -399,6 +406,140 @@ async def auth_login(next: str = "/home"):
     }
     response = RedirectResponse(f"{LINE_AUTHORIZE}?{urlencode(params)}", status_code=302)
     response.set_cookie("ag_oauth", signed_state, httponly=True, secure=COOKIE_SECURE, samesite="lax", max_age=600)
+    return response
+
+
+@app.get("/auth/google/login")
+async def google_login(next: str = "/home"):
+    if not (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI):
+        raise HTTPException(503, "Googleログインの設定がまだ完了していません。")
+    state = secrets.token_urlsafe(32)
+    nonce = secrets.token_urlsafe(32)
+    signed_state = oauth_serializer.dumps({"provider": "google", "state": state, "nonce": nonce, "next": safe_internal_path(next)})
+    params = {
+        "client_id": GOOGLE_CLIENT_ID,
+        "redirect_uri": GOOGLE_REDIRECT_URI,
+        "response_type": "code",
+        "scope": "openid email profile",
+        "state": state,
+        "nonce": nonce,
+        "prompt": "select_account",
+    }
+    response = RedirectResponse(f"{GOOGLE_AUTHORIZE}?{urlencode(params)}", status_code=302)
+    response.set_cookie("ag_oauth", signed_state, httponly=True, secure=COOKIE_SECURE, samesite="lax", max_age=600, path="/")
+    return response
+
+
+@app.get("/auth/google/link")
+async def google_link(request: Request):
+    user = require_user(request)
+    if not (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URI):
+        raise HTTPException(503, "Googleログインの設定がまだ完了していません。")
+    state = secrets.token_urlsafe(32)
+    nonce = secrets.token_urlsafe(32)
+    signed_state = oauth_serializer.dumps({
+        "provider": "google", "state": state, "nonce": nonce,
+        "purpose": "link_google_account", "uid": user["id"],
+    })
+    params = {
+        "client_id": GOOGLE_CLIENT_ID,
+        "redirect_uri": GOOGLE_REDIRECT_URI,
+        "response_type": "code",
+        "scope": "openid email profile",
+        "state": state,
+        "nonce": nonce,
+        "prompt": "select_account",
+    }
+    response = RedirectResponse(f"{GOOGLE_AUTHORIZE}?{urlencode(params)}", status_code=302)
+    response.set_cookie("ag_oauth", signed_state, httponly=True, secure=COOKIE_SECURE, samesite="lax", max_age=600, path="/")
+    return response
+
+
+@app.get("/auth/google/callback")
+async def google_callback(request: Request, code: str | None = None, state: str | None = None, error: str | None = None):
+    if error:
+        return RedirectResponse("/?login_error=google_cancelled", status_code=303)
+    if not code or not state:
+        raise HTTPException(400, "Google認証情報が不足しています。")
+    signed = request.cookies.get("ag_oauth")
+    try:
+        oauth = oauth_serializer.loads(signed, max_age=600)
+    except Exception:
+        raise HTTPException(400, "ログイン状態を確認できません。最初からやり直してください。")
+    if oauth.get("provider") != "google" or not secrets.compare_digest(str(oauth.get("state")), state):
+        raise HTTPException(400, "Google認証状態が一致しません。")
+
+    async with httpx.AsyncClient(timeout=15) as client:
+        token_response = await client.post(GOOGLE_TOKEN, data={
+            "code": code,
+            "client_id": GOOGLE_CLIENT_ID,
+            "client_secret": GOOGLE_CLIENT_SECRET,
+            "redirect_uri": GOOGLE_REDIRECT_URI,
+            "grant_type": "authorization_code",
+        }, headers={"Content-Type": "application/x-www-form-urlencoded"})
+        if token_response.status_code != 200:
+            log.error("Google token exchange failed: %s", token_response.text[:500])
+            raise HTTPException(401, "Googleログインに失敗しました。")
+        token_data = token_response.json()
+    raw_id_token = token_data.get("id_token")
+    if not raw_id_token:
+        raise HTTPException(401, "Googleから本人確認情報を取得できませんでした。")
+    try:
+        claims = await asyncio.to_thread(
+            google_id_token.verify_oauth2_token,
+            raw_id_token,
+            GoogleAuthRequest(),
+            GOOGLE_CLIENT_ID,
+        )
+    except Exception:
+        log.exception("Google ID token verification failed")
+        raise HTTPException(401, "Googleアカウントを確認できませんでした。")
+    if claims.get("nonce") != oauth.get("nonce"):
+        raise HTTPException(401, "Google認証のnonceが一致しません。")
+    if not claims.get("email_verified"):
+        raise HTTPException(401, "Googleアカウントのメールアドレスが確認されていません。")
+    google_sub = claims.get("sub")
+    if not google_sub:
+        raise HTTPException(401, "GoogleユーザーIDを取得できませんでした。")
+
+    existing = db().table("users").select("*").eq("google_sub", google_sub).maybe_single().execute().data
+    if oauth.get("purpose") == "link_google_account":
+        current_user = session_user(request)
+        if not current_user or current_user.get("id") != oauth.get("uid"):
+            raise HTTPException(401, "連携元アカウントを確認できません。元のアカウントでログインし直してください。")
+        if existing and existing["id"] != current_user["id"]:
+            raise HTTPException(409, "このGoogleアカウントは別のAmongGayアカウントに登録済みです。")
+        if not existing:
+            db().table("users").update({"google_sub": google_sub}).eq("id", current_user["id"]).execute()
+        response = RedirectResponse("/settings?google_link=success", status_code=303)
+        response.delete_cookie("ag_oauth", path="/")
+        return response
+
+    if existing:
+        user = db().table("users").update({"last_login_at": now_utc().isoformat()}).eq("id", existing["id"]).execute().data
+        user = user[0] if user else existing
+    else:
+        display_name = (claims.get("name") or claims.get("given_name") or claims.get("email", "").split("@")[0] or "プレイヤー")[:24]
+        user_data = {
+            "line_user_id": "google:" + google_sub,
+            "google_sub": google_sub,
+            "display_name": display_name,
+            "picture_url": claims.get("picture"),
+            "profile_customized": False,
+            "last_login_at": now_utc().isoformat(),
+        }
+        try:
+            saved = db().table("users").insert(user_data).execute().data
+            user = saved[0] if saved else None
+        except Exception:
+            # A simultaneous first login may have inserted the same Google identity.
+            user = db().table("users").select("*").eq("google_sub", google_sub).maybe_single().execute().data
+        if not user:
+            raise HTTPException(500, "ユーザー情報を保存できませんでした。")
+    response = RedirectResponse(safe_internal_path(oauth.get("next") or "/home"), status_code=303)
+    response.set_cookie("ag_session", serializer.dumps({"uid": user["id"]}), httponly=True, secure=COOKIE_SECURE, samesite="lax", max_age=60 * 60 * 24 * 30, path="/")
+    response.delete_cookie("ag_oauth", path="/")
+    response.delete_cookie("ag_invite", path="/")
     return response
 
 
