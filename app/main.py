@@ -103,7 +103,7 @@ def session_user(request: Request) -> dict | None:
         return None
     try:
         data = serializer.loads(raw, max_age=60 * 60 * 24 * 30)
-        row = db().table("users").select("id,line_user_id,display_name,picture_url,is_admin,line_display_name,line_picture_url,profile_customized").eq("id", data.get("uid")).maybe_single().execute().data
+        row = db().table("users").select("id,line_user_id,google_sub,display_name,picture_url,is_admin,line_display_name,line_picture_url,profile_customized").eq("id", data.get("uid")).maybe_single().execute().data
         return row
     except (BadSignature, SignatureExpired, Exception):
         return None
@@ -526,6 +526,9 @@ async def google_callback(request: Request, code: str | None = None, state: str 
             "google_sub": google_sub,
             "display_name": display_name,
             "picture_url": claims.get("picture"),
+            # Preserve the Google-original profile for the reset-to-default action.
+            "line_display_name": display_name,
+            "line_picture_url": claims.get("picture"),
             "profile_customized": False,
             "last_login_at": now_utc().isoformat(),
         }
@@ -712,6 +715,18 @@ async def auth_logout():
 @app.get("/api/me")
 async def api_me(user: dict = Depends(require_user)):
     return {"user": user, "is_admin": user_is_admin(user)}
+
+
+@app.get("/api/me/accounts")
+async def get_my_linked_accounts(user: dict = Depends(require_user)):
+    line_id = str(user.get("line_user_id") or "")
+    is_google_primary = line_id.startswith("google:")
+    return {
+        "accounts": {
+            "line": bool(line_id and not is_google_primary),
+            "google": bool(user.get("google_sub")),
+        }
+    }
 
 
 @app.put("/api/me/profile")
