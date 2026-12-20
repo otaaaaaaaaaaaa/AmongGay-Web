@@ -1160,11 +1160,29 @@ async def room_member_profile(code: str, target_user_id: str, user: dict = Depen
     ).eq("id", effective_target_id).maybe_single().execute().data
     if not profile:
         raise HTTPException(404, "プロフィールが見つかりません。")
-    month_start = datetime.now(JST).replace(day=1, hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc).isoformat()
-    results = db().table("game_results").select("role,won").eq("user_id", effective_target_id).gte("ended_at", month_start).execute().data or []
+    now_jst = datetime.now(JST)
+    current_month_start = now_jst.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    previous_month_start = (current_month_start - timedelta(days=1)).replace(day=1)
+    current_month_utc = current_month_start.astimezone(timezone.utc).isoformat()
+    previous_month_utc = previous_month_start.astimezone(timezone.utc).isoformat()
+    current_results = (
+        db().table("game_results").select("role,won")
+        .eq("user_id", effective_target_id).gte("ended_at", current_month_utc)
+        .execute().data or []
+    )
+    previous_results = (
+        db().table("game_results").select("role,won")
+        .eq("user_id", effective_target_id).gte("ended_at", previous_month_utc)
+        .lt("ended_at", current_month_utc)
+        .execute().data or []
+    )
     monthly_wins = {
-        "crew": sum(1 for item in results if item.get("role") == "crew" and item.get("won")),
-        "imposter": sum(1 for item in results if item.get("role") == "imposter" and item.get("won")),
+        "crew": sum(1 for item in current_results if item.get("role") == "crew" and item.get("won")),
+        "imposter": sum(1 for item in current_results if item.get("role") == "imposter" and item.get("won")),
+    }
+    previous_month_wins = {
+        "crew": sum(1 for item in previous_results if item.get("role") == "crew" and item.get("won")),
+        "imposter": sum(1 for item in previous_results if item.get("role") == "imposter" and item.get("won")),
     }
     return {
         "profile": {
@@ -1173,6 +1191,7 @@ async def room_member_profile(code: str, target_user_id: str, user: dict = Depen
             "profile_comment": profile.get("profile_comment") or "",
             "joined_at": target_member.get("joined_at"),
             "monthly_wins": monthly_wins,
+            "previous_month_wins": previous_month_wins,
         }
     }
 
