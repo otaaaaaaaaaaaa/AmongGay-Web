@@ -1,3 +1,32 @@
+async function openMemberProfile(userId){
+ const dialog=$('memberProfileDialog');
+ if(!dialog)return;
+ $('memberProfileName').textContent='読み込み中...';
+ $('memberProfileComment').textContent='';
+ $('memberProfileJoined').textContent='';
+ $('memberProfileAvatar').hidden=true;
+ $('memberProfileInitial').hidden=false;
+ $('memberProfileInitial').textContent='？';
+ dialog.showModal();
+ try{
+  const data=await api(`/api/rooms/${codePath}/members/${encodeURIComponent(userId)}/profile`);
+  const profile=data.profile||{};
+  $('memberProfileName').textContent=profile.display_name||'プレイヤー';
+  $('memberProfileComment').textContent=profile.profile_comment||'まだコメントはありません。';
+  if(profile.joined_at)$('memberProfileJoined').textContent='このルームへの参加：'+new Date(profile.joined_at).toLocaleDateString('ja-JP');
+  if(profile.picture_url){
+   const image=$('memberProfileAvatar');image.src=profile.picture_url;image.hidden=false;
+   image.onerror=()=>{image.hidden=true;$('memberProfileInitial').hidden=false;};
+   $('memberProfileInitial').hidden=true;
+  }else{
+   $('memberProfileInitial').textContent=(profile.display_name||'？').slice(0,1);
+   $('memberProfileInitial').hidden=false;
+  }
+ }catch(error){
+  $('memberProfileName').textContent='プロフィールを読み込めませんでした';
+  $('memberProfileComment').textContent=error.message;
+ }
+}
 const root=document.getElementById('roomApp');
 const code=root.dataset.roomCode; const myId=root.dataset.userId; const codePath=encodeURIComponent(code); const $=id=>document.getElementById(id);
 let state=null, socket=null, refreshTimer=null;
@@ -12,8 +41,18 @@ $('roomStatus').textContent=room.status==='waiting'?'参加者募集中':room.st
 $('memberCount').textContent=`${state.members.length}/${room.max_players}人`;
 $('members').innerHTML='';
 for(const m of state.members){
- const row=el('div','member-item');row.append(avatarElement(m.picture_url,m.display_name));
- const name=el('span','',m.display_name);row.append(name);
+ const row=el('div','member-item');
+ const profileButton=el('button','profile-avatar-button');
+ profileButton.type='button';
+ profileButton.setAttribute('aria-label',m.display_name+'のプロフィールを見る');
+ profileButton.append(avatarElement(m.picture_url,m.display_name));
+ profileButton.onclick=()=>openMemberProfile(m.user_id);
+ row.append(profileButton);
+ const name=el('span','',m.display_name);name.className='member-name';name.tabIndex=0;
+ name.setAttribute('role','button');name.setAttribute('aria-label',m.display_name+'のプロフィールを見る');
+ name.onclick=()=>openMemberProfile(m.user_id);
+ name.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openMemberProfile(m.user_id);}};
+ row.append(name);
  if(m.user_id===room.owner_id)row.append(el('span','owner-tag','OWNER'));
  if(m.member_role==='spectator')row.append(el('span','owner-tag','観戦'));
  $('members').append(row);
@@ -68,4 +107,6 @@ $('leaveRoom').onclick=async()=>{if(!confirm('ルームから退出しますか�
 $('copyInvite').onclick=async()=>{const url=location.origin+'/invite/'+encodeURIComponent(code);try{if(navigator.share){await navigator.share({title:'AmongGayのルーム招待',text:'ルーム '+code+' に招待されています！',url});}else{await navigator.clipboard.writeText(url);note('招待リンクをコピーしました。LINEなどで共有してください。');}}catch(e){if(e.name!=='AbortError')note('招待リンクを共有できませんでした。',true);}};$('copyCode').onclick=async()=>{try{await navigator.clipboard.writeText(code);note('ルームIDをコピーしました。');}catch(e){note('コピーできませんでした。',true);}};
 $('refreshState').onclick=load;
 function connect(){try{const proto=location.protocol==='https:'?'wss':'ws';socket=new WebSocket(`${proto}://${location.host}/ws/${codePath}`);socket.onmessage=()=>load();socket.onclose=()=>{};}catch(e){}}
+$('closeMemberProfile').onclick=()=> $('memberProfileDialog').close();
+$('memberProfileDialog').addEventListener('click',event=>{if(event.target===$('memberProfileDialog'))$('memberProfileDialog').close();});
 load();connect();refreshTimer=setInterval(load,5000);
