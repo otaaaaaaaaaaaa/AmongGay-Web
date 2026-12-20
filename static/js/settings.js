@@ -16,6 +16,7 @@ async function loadProfile(){
   const data=await api('/api/me');
   const user=data.user||{};
   $('profileName').value=user.display_name||'';
+  $('profileComment').value=user.profile_comment||'';
   const image=$('profilePreview'), initial=$('profileInitial');
   if(user.picture_url){image.src=user.picture_url;image.hidden=false;initial.hidden=true;}
   else{image.hidden=true;initial.hidden=false;initial.textContent=(user.display_name||'？').slice(0,1);}
@@ -24,7 +25,7 @@ async function saveProfile(){
   const name=$('profileName').value.trim();
   if(!name){note('表示名を入力してください。',true);return;}
   try{
-    await api('/api/me/profile',{method:'PUT',body:JSON.stringify({display_name:name})});
+    await api('/api/me/profile',{method:'PUT',body:JSON.stringify({display_name:name,profile_comment:$('profileComment').value.trim()})});
     const file=$('profileImage').files[0];
     if(file){const form=new FormData();form.append('file',file);await api('/api/me/avatar',{method:'POST',body:form});}
     note('プロフィールを保存しました。');await loadProfile();
