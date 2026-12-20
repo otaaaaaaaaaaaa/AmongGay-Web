@@ -481,3 +481,5 @@ a:focus-visible,button:focus-visible{outline:2px solid rgba(185,39,59,.7);outlin
 .member-profile-content h3{font-size:20px;margin:8px 0 14px}
 .member-profile-comment{white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;min-height:48px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--panel2);line-height:1.7;font-size:14px}
 .member-profile-content .tiny{margin-top:10px}
+
+.profile-fields textarea{display:block;width:100%;min-height:104px;resize:vertical;border:1px solid #414860;border-radius:12px;background:#111522;color:var(--text);padding:12px 13px;font:inherit;line-height:1.6;margin:0 0 10px;outline:none}.profile-fields textarea:focus{border-color:var(--accent)}
