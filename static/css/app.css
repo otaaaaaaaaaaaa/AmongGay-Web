@@ -465,3 +465,19 @@ a:focus-visible,button:focus-visible{outline:2px solid rgba(185,39,59,.7);outlin
     padding: 16px;
   }
 }
+
+/* Room member profile popup */
+.profile-avatar-button{border:0;background:transparent;padding:0;border-radius:50%;display:inline-flex;flex:0 0 auto;cursor:pointer}
+.profile-avatar-button:focus-visible,.member-name:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:8px}
+.member-name{cursor:pointer}
+.profile-dialog{width:min(calc(100% - 36px),420px);border:1px solid var(--line);border-radius:22px;padding:20px;background:var(--panel);color:var(--text);box-shadow:0 24px 70px #0008}
+.profile-dialog::backdrop{background:#0009;backdrop-filter:blur(3px)}
+.profile-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.profile-dialog-head h2{font-size:16px;margin:0}
+.member-profile-content{text-align:center;padding:18px 4px 8px}
+.member-profile-avatar{width:88px;height:88px;margin:0 auto 12px;position:relative}
+.member-profile-avatar img,.member-profile-avatar span{width:88px;height:88px;border-radius:50%;object-fit:cover}
+.member-profile-avatar span{display:grid;place-items:center;background:linear-gradient(135deg,#663344,#30364b);font-size:28px;font-weight:800}
+.member-profile-content h3{font-size:20px;margin:8px 0 14px}
+.member-profile-comment{white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;min-height:48px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--panel2);line-height:1.7;font-size:14px}
+.member-profile-content .tiny{margin-top:10px}
