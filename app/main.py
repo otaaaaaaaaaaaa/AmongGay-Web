@@ -319,6 +319,7 @@ class NotificationSettingsBody(BaseModel):
 
 class ProfileSettingsBody(BaseModel):
     display_name: str = Field(min_length=1, max_length=24)
+    profile_comment: str = Field(default="", max_length=240)
 
 
 @app.get("/health")
@@ -734,7 +735,12 @@ async def update_my_profile(body: ProfileSettingsBody, user: dict = Depends(requ
     display_name = body.display_name.strip()
     if not display_name:
         raise HTTPException(400, "表示名を入力してください。")
-    saved = db().table("users").update({"display_name": display_name, "profile_customized": True}).eq("id", user["id"]).execute().data
+    profile_comment = body.profile_comment.strip()
+    saved = db().table("users").update({
+        "display_name": display_name,
+        "profile_comment": profile_comment,
+        "profile_customized": True,
+    }).eq("id", user["id"]).execute().data
     if not saved:
         raise HTTPException(500, "プロフィールを保存できませんでした。")
     return {"ok": True, "user": saved[0]}
@@ -1092,11 +1098,17 @@ async def leave_room(code: str, user: dict = Depends(require_user)):
 
 
 def room_players(room_id: str) -> list[dict]:
-    members = db().table("room_members").select("user_id,member_role,users(id,display_name,picture_url)").eq("room_id", room_id).order("joined_at").execute().data or []
+    members = db().table("room_members").select("user_id,member_role,joined_at,users(id,display_name,picture_url,profile_comment)").eq("room_id", room_id).order("joined_at").execute().data or []
     result = []
     for m in members:
         u = m.get("users") or {}
-        result.append({"user_id": m["user_id"], "display_name": u.get("display_name", "プレイヤー"), "picture_url": u.get("picture_url"), "member_role": m.get("member_role")})
+        result.append({
+            "user_id": m["user_id"],
+            "display_name": u.get("display_name", "プレイヤー"),
+            "picture_url": u.get("picture_url"),
+            "profile_comment": u.get("profile_comment") or "",
+            "member_role": m.get("member_role"),
+        })
     return result
 
 
@@ -1133,6 +1145,29 @@ def safe_game_state(room: dict, user: dict) -> dict:
     else:
         state["me"] = None
     return state
+
+
+@app.get("/api/rooms/{code}/members/{target_user_id}/profile")
+async def room_member_profile(code: str, target_user_id: str, user: dict = Depends(require_user)):
+    room = get_room(code)
+    require_member(room, user)
+    target_member = get_member(room["id"], target_user_id)
+    if not target_member:
+        raise HTTPException(404, "このルームのメンバーではありません。")
+    effective_target_id = room_identity_user_id(room["id"], target_user_id)
+    profile = db().table("users").select(
+        "id,display_name,picture_url,profile_comment"
+    ).eq("id", effective_target_id).maybe_single().execute().data
+    if not profile:
+        raise HTTPException(404, "プロフィールが見つかりません。")
+    return {
+        "profile": {
+            "display_name": profile.get("display_name") or "プレイヤー",
+            "picture_url": profile.get("picture_url"),
+            "profile_comment": profile.get("profile_comment") or "",
+            "joined_at": target_member.get("joined_at"),
+        }
+    }
 
 
 @app.get("/api/rooms/{code}/state")
