@@ -1160,12 +1160,19 @@ async def room_member_profile(code: str, target_user_id: str, user: dict = Depen
     ).eq("id", effective_target_id).maybe_single().execute().data
     if not profile:
         raise HTTPException(404, "プロフィールが見つかりません。")
+    month_start = datetime.now(JST).replace(day=1, hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc).isoformat()
+    results = db().table("game_results").select("role,won").eq("user_id", effective_target_id).gte("ended_at", month_start).execute().data or []
+    monthly_wins = {
+        "crew": sum(1 for item in results if item.get("role") == "crew" and item.get("won")),
+        "imposter": sum(1 for item in results if item.get("role") == "imposter" and item.get("won")),
+    }
     return {
         "profile": {
             "display_name": profile.get("display_name") or "プレイヤー",
             "picture_url": profile.get("picture_url"),
             "profile_comment": profile.get("profile_comment") or "",
             "joined_at": target_member.get("joined_at"),
+            "monthly_wins": monthly_wins,
         }
     }
 
@@ -1272,7 +1279,27 @@ async def start_game(code: str, body: StartBody, user: dict = Depends(require_us
 
 async def finish_game(room: dict, message: str):
     session = game_session(room["id"])
-    if session:
+    if session and session.get("status") == "running":
+        # Record only games with an actual winning side. Admin-forced endings
+        # do not count as wins. Results are unique per session and player.
+        winning_role = None
+        if "アナルー陣営の勝利" in message:
+            winning_role = "crew"
+        elif "チンポスター陣営の勝利" in message:
+            winning_role = "imposter"
+        if winning_role:
+            participants = db().table("players").select("user_id,role").eq("room_id", room["id"]).execute().data or []
+            ended_at = now_utc().isoformat()
+            result_rows = [{
+                "session_id": session["id"],
+                "room_id": room["id"],
+                "user_id": player["user_id"],
+                "role": player["role"],
+                "won": player["role"] == winning_role,
+                "ended_at": ended_at,
+            } for player in participants if player.get("role") in ("crew", "imposter")]
+            if result_rows:
+                db().table("game_results").upsert(result_rows, on_conflict="session_id,user_id", ignore_duplicates=True).execute()
         db().table("game_sessions").update({
             "status": "finished", "phase": "finished",
             "meeting_end_at": None, "sabotage_end_at": None,
