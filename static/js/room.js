@@ -14,8 +14,11 @@ async function openMemberProfile(userId){
   $('memberProfileName').textContent=profile.display_name||'プレイヤー';
   $('memberProfileComment').textContent=profile.profile_comment||'まだコメントはありません。';
   const wins=profile.monthly_wins||{};
-  $('memberProfileCrewWins').textContent=String(wins.crew||0);
-  $('memberProfileImposterWins').textContent=String(wins.imposter||0);
+  $('memberProfileCrewWins').textContent=String(wins.crew||0)+'勝';
+  $('memberProfileImposterWins').textContent=String(wins.imposter||0)+'勝';
+  const previousWins=profile.previous_month_wins||{};
+  $('memberProfilePreviousCrewWins').textContent=String(previousWins.crew||0)+'勝';
+  $('memberProfilePreviousImposterWins').textContent=String(previousWins.imposter||0)+'勝';
   if(profile.joined_at)$('memberProfileJoined').textContent='このルームへの参加：'+new Date(profile.joined_at).toLocaleDateString('ja-JP');
   if(profile.picture_url){
    const image=$('memberProfileAvatar');image.src=profile.picture_url;image.hidden=false;
