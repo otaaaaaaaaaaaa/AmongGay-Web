@@ -1299,7 +1299,7 @@ async def finish_game(room: dict, message: str):
                 "ended_at": ended_at,
             } for player in participants if player.get("role") in ("crew", "imposter")]
             if result_rows:
-                db().table("game_results").upsert(result_rows, on_conflict="session_id,user_id", ignore_duplicates=True).execute()
+                db().table("game_results").upsert(result_rows, on_conflict="session_id,user_id,ended_at", ignore_duplicates=True).execute()
         db().table("game_sessions").update({
             "status": "finished", "phase": "finished",
             "meeting_end_at": None, "sabotage_end_at": None,
