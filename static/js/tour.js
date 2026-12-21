@@ -21,7 +21,7 @@
     settings: [
       { selector: '#profilePanel', title: 'プロフィール', body: '表示名・アイコン画像・ひとことを変更できます。ここでの変更はAmongGay内だけに反映されます。' },
       { selector: '#linkedAccounts', title: '連携中のアカウント', body: '現在このAmongGayアカウントに連携されているログイン方法を確認できます。' },
-      { selector: 'main .panel:nth-of-type(3)', title: 'アカウント連携', body: 'LINEやGoogleを連携すると、同じAmongGayアカウントを引き続き利用できます。ゲストの場合も、連携するとデータを引き継げます。' },
+      { selector: '#accountLinkPanel', title: 'アカウント連携', body: 'LINEやGoogleを連携すると、同じAmongGayアカウントを引き続き利用できます。ゲストの場合も、連携するとデータを引き継げます。' },
       { selector: '#notificationPanel', title: 'プッシュ通知', body: '通知を有効にしたり、受け取る通知の種類を選んだりできます。通知は端末ごとに設定してください。' }
     ]
   };
@@ -55,6 +55,13 @@
   }
   function findNext(from) {
     for (let i = from; i < steps.length; i++) {
+      const el = document.querySelector(steps[i].selector);
+      if (visible(el)) return i;
+    }
+    return -1;
+  }
+  function findPrevious(from) {
+    for (let i = from; i >= 0; i--) {
       const el = document.querySelector(steps[i].selector);
       if (visible(el)) return i;
     }
@@ -113,7 +120,10 @@
     closeWelcome();
   });
   prev?.addEventListener('click', () => {
-    if (index > 0) { index = findNext(index - 1) < 0 ? 0 : findNext(index - 1); render(); }
+    if (index > 0) {
+      const previousIndex = findPrevious(index - 1);
+      if (previousIndex >= 0) { index = previousIndex; render(); }
+    }
   });
   next?.addEventListener('click', () => {
     if (index >= steps.length - 1) return finish();
@@ -125,5 +135,7 @@
   document.getElementById('tourClose')?.addEventListener('click', finish);
   window.addEventListener('resize', () => { if (active) render(); });
   document.addEventListener('keydown', event => { if (active && event.key === 'Escape') finish(); });
-  if (!localStorage.getItem(key)) window.setTimeout(openWelcome, 450);
+  let hasChoice = false;
+  try { hasChoice = Boolean(localStorage.getItem(key)); } catch (_) {}
+  if (!hasChoice) window.setTimeout(openWelcome, 450);
 })();
