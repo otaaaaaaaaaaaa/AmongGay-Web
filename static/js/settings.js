@@ -38,7 +38,7 @@ async function resetProfile(){
 }
 if($('profilePanel')){
   $('saveProfile').onclick=saveProfile;
-  $('resetProfile').onclick=resetProfile;
+  if($('resetProfile'))$('resetProfile').onclick=resetProfile;
   loadProfile().catch(error=>note(error.message,true));
   loadLinkedAccounts().catch(()=>{const node=$('linkedAccounts');if(node)node.textContent='連携状況を読み込めませんでした。';});
 }
