@@ -510,3 +510,23 @@ a:focus-visible,button:focus-visible{outline:2px solid rgba(185,39,59,.7);outlin
 .tour-controls .button:disabled{opacity:.35}
 @media(min-width:760px){.tour-card{bottom:26px}}
 @media(prefers-reduced-motion:reduce){.tour-spotlight{transition:none}}
+
+
+/* Guided tour layout fixes for iPhone and small viewports */
+.tour-card {
+  width: min(calc(100% - 32px), 440px);
+  max-height: min(42vh, 330px);
+  overflow-y: auto;
+  padding: 16px;
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.tour-card h2 { line-height: 1.35; }
+.tour-card p { line-height: 1.6; }
+.tour-spotlight { border-radius: 12px; }
+@media (max-width: 420px) {
+  .tour-card { max-height: 38vh; padding: 14px; }
+  .tour-card h2 { font-size: 17px; }
+  .tour-card p { font-size: 12px; margin-bottom: 11px; }
+}
