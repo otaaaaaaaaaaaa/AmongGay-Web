@@ -488,3 +488,25 @@ a:focus-visible,button:focus-visible{outline:2px solid rgba(185,39,59,.7);outlin
 .member-profile-stats h4{margin:0 0 10px;font-size:13px;color:var(--muted)}
 .member-profile-stat-row{display:flex;justify-content:space-between;align-items:center;padding:7px 2px;font-size:14px}
 .member-profile-stat-row strong{font-size:18px;font-variant-numeric:tabular-nums}
+
+/* First-use guided tour */
+.tour-welcome{width:min(calc(100% - 36px),390px);border:1px solid var(--line);border-radius:18px;padding:0;background:#fff;color:var(--text);box-shadow:0 24px 70px #0003}
+.tour-welcome::backdrop{background:#17171b99;backdrop-filter:blur(3px)}
+.tour-welcome-content{padding:23px}
+.tour-welcome-content h2{font-size:21px;line-height:1.4;margin:5px 0 10px}
+.tour-welcome-content p.muted{font-size:13px;line-height:1.75;margin:0 0 18px}
+.tour-welcome-content .button+.button{margin-top:8px}
+.tour-layer[hidden],.tour-spotlight[hidden]{display:none}
+.tour-layer{position:fixed;inset:0;z-index:10020;pointer-events:none}
+.tour-backdrop{position:absolute;inset:0;background:rgba(15,15,19,.62);pointer-events:auto}
+.tour-spotlight{position:fixed;z-index:10021;border:2px solid #e34a5e;border-radius:12px;box-shadow:0 0 0 9999px rgba(15,15,19,.62),0 0 0 5px rgba(227,74,94,.2);pointer-events:none;transition:top .2s ease,left .2s ease,width .2s ease,height .2s ease}
+.tour-card{position:fixed;z-index:10022;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(calc(100% - 28px),440px);padding:17px;background:#fff;color:#25252a;border:1px solid #e8e8ec;border-radius:15px;box-shadow:0 14px 50px #0004;pointer-events:auto}
+.tour-card-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.tour-count{font-size:11px;font-weight:800;color:var(--accent);letter-spacing:.06em}
+.tour-card h2{font-size:18px;margin:9px 0 7px}
+.tour-card p{font-size:13px;line-height:1.75;color:#666872;margin:0 0 15px}
+.tour-controls{display:flex;justify-content:space-between;gap:10px}
+.tour-controls .button{min-width:92px}
+.tour-controls .button:disabled{opacity:.35}
+@media(min-width:760px){.tour-card{bottom:26px}}
+@media(prefers-reduced-motion:reduce){.tour-spotlight{transition:none}}
