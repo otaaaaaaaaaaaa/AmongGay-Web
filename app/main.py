@@ -73,6 +73,7 @@ app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="stat
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
 ROOM_LOCKS: dict[str, asyncio.Lock] = {}
+LAST_GUEST_CLEANUP_AT: datetime | None = None
 
 
 def now_utc() -> datetime:
@@ -102,8 +103,16 @@ def session_user(request: Request) -> dict | None:
     if not raw:
         return None
     try:
-        data = serializer.loads(raw, max_age=60 * 60 * 24 * 30)
-        row = db().table("users").select("id,line_user_id,google_sub,display_name,picture_url,is_admin,line_display_name,line_picture_url,profile_customized").eq("id", data.get("uid")).maybe_single().execute().data
+        data = serializer.loads(raw, max_age=60 * 60 * 24 * 365)
+        row = db().table("users").select("id,line_user_id,google_sub,display_name,picture_url,is_admin,line_display_name,line_picture_url,profile_customized,profile_comment,is_guest,last_activity_at").eq("id", data.get("uid")).maybe_single().execute().data
+        if row and row.get("is_guest"):
+            last_seen = row.get("last_activity_at")
+            try:
+                stale = not last_seen or now_utc() - datetime.fromisoformat(last_seen.replace("Z", "+00:00")) >= timedelta(hours=6)
+            except Exception:
+                stale = True
+            if stale:
+                db().table("users").update({"last_activity_at": now_utc().isoformat()}).eq("id", row["id"]).eq("is_guest", True).execute()
         return row
     except (BadSignature, SignatureExpired, Exception):
         return None
@@ -389,8 +398,33 @@ async def admin_page(request: Request):
     return templates.TemplateResponse(request=request, name="admin.html", context={"request": request, "user": user})
 
 
+@app.get("/auth/guest")
+async def guest_login(request: Request, next: str = "/home"):
+    current_user = session_user(request)
+    if current_user:
+        return RedirectResponse(safe_internal_path(next), status_code=303)
+    guest_data = {
+        "line_user_id": "guest:" + secrets.token_urlsafe(24),
+        "display_name": "ゲスト",
+        "picture_url": None,
+        "line_display_name": None,
+        "line_picture_url": None,
+        "profile_customized": False,
+        "profile_comment": "",
+        "is_guest": True,
+        "last_login_at": now_utc().isoformat(),
+        "last_activity_at": now_utc().isoformat(),
+    }
+    saved = db().table("users").insert(guest_data).execute().data
+    if not saved:
+        raise HTTPException(500, "ゲストアカウントを作成できませんでした。")
+    response = RedirectResponse(safe_internal_path(next), status_code=303)
+    response.set_cookie("ag_session", serializer.dumps({"uid": saved[0]["id"]}), httponly=True, secure=COOKIE_SECURE, samesite="lax", max_age=60 * 60 * 24 * 365, path="/")
+    return response
+
+
 @app.get("/auth/login")
-async def auth_login(next: str = "/home"):
+async def auth_login(next: str = "/home")
     next_path = safe_internal_path(next)
     if not (LINE_CHANNEL_ID and LINE_CHANNEL_SECRET and LINE_REDIRECT_URI):
         raise HTTPException(503, "LINE Loginの環境変数が未設定です。")
@@ -512,13 +546,13 @@ async def google_callback(request: Request, code: str | None = None, state: str 
         if existing and existing["id"] != current_user["id"]:
             raise HTTPException(409, "このGoogleアカウントは別のAmongGayアカウントに登録済みです。")
         if not existing:
-            db().table("users").update({"google_sub": google_sub}).eq("id", current_user["id"]).execute()
+            db().table("users").update({"google_sub": google_sub, "is_guest": False, "last_activity_at": now_utc().isoformat()}).eq("id", current_user["id"]).execute()
         response = RedirectResponse("/settings?google_link=success", status_code=303)
         response.delete_cookie("ag_oauth", path="/")
         return response
 
     if existing:
-        user = db().table("users").update({"last_login_at": now_utc().isoformat()}).eq("id", existing["id"]).execute().data
+        user = db().table("users").update({"last_login_at": now_utc().isoformat(), "last_activity_at": now_utc().isoformat(), "is_guest": False}).eq("id", existing["id"]).execute().data
         user = user[0] if user else existing
     else:
         display_name = (claims.get("name") or claims.get("given_name") or claims.get("email", "").split("@")[0] or "プレイヤー")[:24]
@@ -532,6 +566,8 @@ async def google_callback(request: Request, code: str | None = None, state: str 
             "line_picture_url": claims.get("picture"),
             "profile_customized": False,
             "last_login_at": now_utc().isoformat(),
+            "last_activity_at": now_utc().isoformat(),
+            "is_guest": False,
         }
         try:
             saved = db().table("users").insert(user_data).execute().data
@@ -543,7 +579,7 @@ async def google_callback(request: Request, code: str | None = None, state: str 
         if not user:
             raise HTTPException(500, "ユーザー情報を保存できませんでした。")
     response = RedirectResponse(safe_internal_path(oauth.get("next") or "/home"), status_code=303)
-    response.set_cookie("ag_session", serializer.dumps({"uid": user["id"]}), httponly=True, secure=COOKIE_SECURE, samesite="lax", max_age=60 * 60 * 24 * 30, path="/")
+    response.set_cookie("ag_session", serializer.dumps({"uid": user["id"]}), httponly=True, secure=COOKIE_SECURE, samesite="lax", max_age=60 * 60 * 24 * 365, path="/")
     response.delete_cookie("ag_oauth", path="/")
     response.delete_cookie("ag_invite", path="/")
     return response
@@ -636,7 +672,17 @@ async def auth_callback(request: Request, code: str | None = None, state: str | 
             raise HTTPException(409, "このLINEアカウントは別のAmongGayアカウントに登録済みです。")
         if claimed_alias_user_id and claimed_alias_user_id != current_user["id"]:
             raise HTTPException(409, "このLINEアカウントは別のAmongGayアカウントに連携済みです。")
-        if not claimed_users and not claimed_alias_user_id:
+        if current_user.get("is_guest"):
+            if claimed_users or claimed_alias_user_id:
+                raise HTTPException(409, "このLINEアカウントは別のAmongGayアカウントに登録済みです。")
+            db().table("users").update({
+                "line_user_id": line_user_id,
+                "line_display_name": display_name,
+                "line_picture_url": picture_url,
+                "is_guest": False,
+                "last_activity_at": now_utc().isoformat(),
+            }).eq("id", current_user["id"]).execute()
+        elif not claimed_users and not claimed_alias_user_id:
             linked_user_id = db().rpc(
                 "claim_line_user_alias",
                 {"p_line_user_id": line_user_id, "p_user_id": current_user["id"]},
@@ -681,6 +727,8 @@ async def auth_callback(request: Request, code: str | None = None, state: str | 
             "line_picture_url": picture_url,
             "profile_customized": False,
             "last_login_at": now_utc().isoformat(),
+            "last_activity_at": now_utc().isoformat(),
+            "is_guest": False,
         }
         if ADMIN_LINE_USER_ID and line_user_id == ADMIN_LINE_USER_ID:
             user_data["is_admin"] = True
@@ -700,7 +748,7 @@ async def auth_callback(request: Request, code: str | None = None, state: str | 
             invite_code = None
     target = "/invite/" + quote(invite_code, safe="") if invite_code else safe_internal_path(oauth.get("next") or "/home")
     response = RedirectResponse(target, status_code=303)
-    response.set_cookie("ag_session", serializer.dumps({"uid": user["id"]}), httponly=True, secure=COOKIE_SECURE, samesite="lax", max_age=60 * 60 * 24 * 30, path="/")
+    response.set_cookie("ag_session", serializer.dumps({"uid": user["id"]}), httponly=True, secure=COOKIE_SECURE, samesite="lax", max_age=60 * 60 * 24 * 365, path="/")
     response.delete_cookie("ag_oauth", path="/")
     response.delete_cookie("ag_invite", path="/")
     return response
@@ -724,8 +772,9 @@ async def get_my_linked_accounts(user: dict = Depends(require_user)):
     is_google_primary = line_id.startswith("google:")
     return {
         "accounts": {
-            "line": bool(line_id and not is_google_primary),
+            "line": bool(line_id and not is_google_primary and not line_id.startswith("guest:")),
             "google": bool(user.get("google_sub")),
+            "guest": bool(user.get("is_guest")),
         }
     }
 
@@ -1646,10 +1695,49 @@ async def startup():
     asyncio.create_task(timer_loop())
 
 
+async def cleanup_inactive_guests() -> int:
+    cutoff = (now_utc() - timedelta(days=90)).isoformat()
+    guests = db().table("users").select("id").eq("is_guest", True).lt("last_activity_at", cutoff).limit(100).execute().data or []
+    deleted = 0
+    for guest in guests:
+        uid = guest["id"]
+        # Never delete an account that owns a room; ownership is intentionally preserved.
+        owned = db().table("rooms").select("id").eq("owner_id", uid).limit(1).execute().data or []
+        if owned:
+            continue
+        memberships = db().table("room_members").select("room_id").eq("user_id", uid).execute().data or []
+        active_member = False
+        for membership in memberships:
+            room_rows = db().table("rooms").select("status").eq("id", membership["room_id"]).limit(1).execute().data or []
+            if room_rows and room_rows[0].get("status") == "running":
+                active_member = True
+                break
+        if active_member:
+            continue
+        running_sessions = db().table("game_sessions").select("id,kill_actor_user_id,kill_target_user_id").eq("status", "running").execute().data or []
+        if any(s.get("kill_actor_user_id") == uid or s.get("kill_target_user_id") == uid for s in running_sessions):
+            continue
+        # Clear restrictive historical references before cascading dependent rows.
+        db().table("players").update({"vote": None}).eq("vote", uid).execute()
+        db().table("game_sessions").update({"kill_actor_user_id": None}).eq("kill_actor_user_id", uid).execute()
+        db().table("game_sessions").update({"kill_target_user_id": None}).eq("kill_target_user_id", uid).execute()
+        db().table("game_results").delete().eq("user_id", uid).execute()
+        removed = db().table("users").delete().eq("id", uid).eq("is_guest", True).lt("last_activity_at", cutoff).execute().data or []
+        if removed:
+            deleted += 1
+    if deleted:
+        log.info("Deleted %s inactive guest accounts", deleted)
+    return deleted
+
+
 async def timer_loop():
+    global LAST_GUEST_CLEANUP_AT
     while True:
         try:
             if supabase:
+                if LAST_GUEST_CLEANUP_AT is None or now_utc() - LAST_GUEST_CLEANUP_AT >= timedelta(hours=24):
+                    await cleanup_inactive_guests()
+                    LAST_GUEST_CLEANUP_AT = now_utc()
                 sessions = db().table("game_sessions").select("*,rooms(id,room_code,status)").execute().data or []
                 for session in sessions:
                     room = session.get("rooms")
