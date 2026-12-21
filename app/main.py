@@ -827,6 +827,8 @@ async def upload_my_avatar(file: UploadFile = File(...), user: dict = Depends(re
 
 @app.post("/api/me/profile/reset")
 async def reset_my_profile(user: dict = Depends(require_user)):
+    if user.get("is_guest"):
+        raise HTTPException(400, "ゲストアカウントにはLINEプロフィールがありません。")
     saved = db().table("users").update({
         "display_name": user.get("line_display_name") or "プレイヤー",
         "picture_url": user.get("line_picture_url"),
