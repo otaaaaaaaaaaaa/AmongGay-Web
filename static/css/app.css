@@ -498,7 +498,7 @@ a:focus-visible,button:focus-visible{outline:2px solid rgba(185,39,59,.7);outlin
 .tour-welcome-content .button+.button{margin-top:8px}
 .tour-layer[hidden],.tour-spotlight[hidden]{display:none}
 .tour-layer{position:fixed;inset:0;z-index:10020;pointer-events:none}
-.tour-backdrop{position:absolute;inset:0;background:rgba(15,15,19,.62);pointer-events:auto}
+.tour-backdrop{position:absolute;inset:0;background:transparent;pointer-events:auto}
 .tour-spotlight{position:fixed;z-index:10021;border:2px solid #e34a5e;border-radius:12px;box-shadow:0 0 0 9999px rgba(15,15,19,.62),0 0 0 5px rgba(227,74,94,.2);pointer-events:none;transition:top .2s ease,left .2s ease,width .2s ease,height .2s ease}
 .tour-card{position:fixed;z-index:10022;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(calc(100% - 28px),440px);padding:17px;background:#fff;color:#25252a;border:1px solid #e8e8ec;border-radius:15px;box-shadow:0 14px 50px #0004;pointer-events:auto}
 .tour-card-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
