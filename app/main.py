@@ -1738,7 +1738,10 @@ async def timer_loop():
         try:
             if supabase:
                 if LAST_GUEST_CLEANUP_AT is None or now_utc() - LAST_GUEST_CLEANUP_AT >= timedelta(hours=24):
-                    await cleanup_inactive_guests()
+                    try:
+                        await cleanup_inactive_guests()
+                    except Exception:
+                        log.exception("inactive guest cleanup failed")
                     LAST_GUEST_CLEANUP_AT = now_utc()
                 sessions = db().table("game_sessions").select("*,rooms(id,room_code,status)").execute().data or []
                 for session in sessions:
