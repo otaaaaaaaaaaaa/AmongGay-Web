@@ -1716,6 +1716,15 @@ async def cleanup_inactive_guests() -> int:
                 break
         if active_member:
             continue
+        player_rows = db().table("players").select("room_id").eq("user_id", uid).execute().data or []
+        in_running_game = False
+        for player_row in player_rows:
+            active_sessions = db().table("game_sessions").select("id").eq("room_id", player_row["room_id"]).eq("status", "running").limit(1).execute().data or []
+            if active_sessions:
+                in_running_game = True
+                break
+        if in_running_game:
+            continue
         running_sessions = db().table("game_sessions").select("id,kill_actor_user_id,kill_target_user_id").eq("status", "running").execute().data or []
         if any(s.get("kill_actor_user_id") == uid or s.get("kill_target_user_id") == uid for s in running_sessions):
             continue
