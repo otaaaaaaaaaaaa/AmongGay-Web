@@ -424,7 +424,7 @@ async def guest_login(request: Request, next: str = "/home"):
 
 
 @app.get("/auth/login")
-async def auth_login(next: str = "/home")
+async def auth_login(next: str = "/home"):
     next_path = safe_internal_path(next)
     if not (LINE_CHANNEL_ID and LINE_CHANNEL_SECRET and LINE_REDIRECT_URI):
         raise HTTPException(503, "LINE Loginの環境変数が未設定です。")
