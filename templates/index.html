@@ -5,6 +5,6 @@
 <title>AmongGay</title></head><body><main class="auth-shell">
   <img class="brand-mark" src="/static/icons/icon-512-2.png" alt="AmongGay"><p class="eyebrow">SOCIAL DEDUCTION GAME</p><h1>AmongGay</h1><p class="muted">現実で友達と遊ぶゲームの進行をサポート。</p>
   {% if user %}<div class="profile-card">{% if user.picture_url %}<img class="avatar" src="{{ user.picture_url }}" alt="">{% endif %}<div><b>{{ user.display_name }}</b><small>ログイン中</small></div></div><a class="button primary full" href="/home">ホームへ</a>
-  {% else %}<a class="button line-button full" href="/auth/login"><span class="line-icon">LINE</span> LINEでログイン</a><a class="button secondary full" href="/auth/google/login">Googleでログイン</a>{% endif %}
+  {% else %}<a class="button line-button full" href="/auth/login"><span class="line-icon">LINE</span> LINEでログイン</a><a class="button secondary full" href="/auth/google/login">Googleでログイン</a><a class="button ghost full" href="/auth/guest">ログインせずにゲストで遊ぶ</a>{% endif %}
   <p class="tiny muted">続行すると、サービス利用に必要なユーザー情報を保存します。</p>
 </main><script>if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catch(()=>{});}</script></body></html>
