@@ -1,45 +1,196 @@
 # AmongGay-Web
 
-スマートフォン向けAmongGay Web版。LINE Login + FastAPI + Supabase + WebSocket + PWA。
+スマートフォン向けのゲーム進行補助Webアプリ「AmongGay」のWeb版です。
 
-## ローカル起動
+友人同士など、実際に同じ場所に集まって遊ぶことを想定して開発しています。ルームの作成・参加から、ゲーム中の役職管理やタスク管理まで、ゲームの進行をサポートします。
 
-1. Supabaseで新規プロジェクトを作成。
-2. `supabase/schema.sql` をSQL Editorで実行。
-3. `.env.example` を `.env` にコピーし、LINE LoginとSupabaseの値を設定。
-4. `pip install -r requirements.txt`
-5. `uvicorn app.main:app --reload`
-6. `http://127.0.0.1:8000` を開く。
+## プロジェクトについて
 
-LINE LoginのCallback URLには `LINE_LOGIN_REDIRECT_URI` と同じURLを登録する。ローカルでは `SESSION_SECRET` に十分長いランダム文字列を設定する。
+AmongGay-Webは、個人が趣味で開発しているプロジェクトです。
 
-## Render
+もともとは仲間内で遊ぶためのツールとして制作を始めたもので、一般向けの商用サービスとして開発されたものではありません。
 
-GitHubリポジトリをRenderに接続し、Web Serviceとしてデプロイする。`render.yaml` を利用可能。`SESSION_SECRET` はBlueprintで自動生成する設定にしてある。LINE Loginの3項目（`LINE_LOGIN_CHANNEL_ID`、`LINE_LOGIN_CHANNEL_SECRET`、`LINE_LOGIN_REDIRECT_URI`）とSupabaseの2項目（`SUPABASE_URL`、`SUPABASE_SERVICE_ROLE_KEY`）はRenderのEnvironmentで必ず設定する。
+開発・運営は個人で行っており、機能や仕様は予告なく変更される場合があります。
 
-`/health` はLINE LoginとSupabaseの設定・DB接続を確認し、不足や接続失敗があればHTTP 503を返す。
+## 主な機能
 
-## 管理者
+- ルームの作成・参加
+- ルームIDを使った招待
+- LINEログイン・Googleログイン
+- アカウント連携
+- ゲストプレイ
+- プレイヤーのプロフィール設定
+- 役職の割り当て・管理
+- タスクの割り当て・進捗管理
+- 会議・投票・ゲームイベントの管理
+- ゲームログ・通知
+- スマートフォン向けPWA対応
+- 初回利用者向けの操作説明
 
-`ADMIN_LINE_USER_ID` に管理者のLINE user IDを設定する。管理者はAPI側でも判定される。
+## 遊び方
 
-## 注意
+1. Webサイトにアクセスします。
+2. LINE・Googleでログインするか、ゲストとして利用を開始します。
+3. ルームを作成するか、既存のルームに参加します。
+4. 参加者が集まったらゲームを開始します。
+5. 画面の案内に従って、ゲームを進行します。
 
-- `.env` やSupabase Service Role Key、LINE Channel SecretをGitHubへ登録しない。
-- SupabaseはWeb版専用の新規プロジェクトを使用する。
-- 無料プランはスリープ・容量・通信量等の制限があり、常時稼働は保証されない。
-- Render無料インスタンス1台を前提としたWebSocket接続管理。複数インスタンスに拡張する場合はRedis等の共有Pub/Subが必要。
+実際に集まって遊ぶことを想定した補助ツールです。ゲーム内の表示や通知を確認しながら、参加者同士でルールを守って遊んでください。
 
-## 既存タスクの移行
+## 動作環境
 
-ZIP内にはタスク名のデータ自体は含まれていません。既存LINE版で使用しているSupabaseの `tasks` テーブルから `name` と `enabled` をCSV出力し、新しいWeb版Supabaseの `task_catalog` にインポートしてください。ゲーム開始には `enabled = true` のタスクが3種類以上必要です。
+- スマートフォン向けWebブラウザ
+- PWA対応
+- インターネット接続が必要
 
-## 実装上の仕様
+## 使用技術
 
-- 最低3人で開始、インポスターは1人以上かつ参加者数未満。
-- 各プレイヤーにタスクを3つ割り当て。クルーのタスクだけが全体進捗に加算。
-- 死亡したクルーはタスクを続行できる。死亡したインポスターはタスク不可。
-- 会議は5分。生存者が1回投票し、同票・投票なしなら追放なし。追放時は役職公開。
-- 殺害は対象者を即時脱落させ、全体通知を5分後に公開。通知まで次の殺害不可。
-- サボタージュは2時間。時間切れでインポスター陣営の勝利。
-- 勝利条件はインポスター全員脱落、インポスター数がクルー以上、またはクルーの全タスク完了。
+- Python
+- FastAPI
+- Supabase
+- WebSocket
+- HTML / CSS / JavaScript
+- LINE Login
+- Google OAuth
+- Progressive Web App（PWA）
+
+## 開発者向け情報
+
+### ローカル起動
+
+1. Supabaseでプロジェクトを作成します。
+2. `supabase/schema.sql` をSQL Editorで実行します。
+3. `.env.example` を `.env` にコピーし、必要な環境変数を設定します。
+4. 依存パッケージをインストールします。
+
+```bash
+pip install -r requirements.txt
+```
+
+5. アプリケーションを起動します。
+
+```bash
+uvicorn app.main:app --reload
+```
+
+6. ブラウザで `http://127.0.0.1:8000` にアクセスします。
+
+LINE LoginのCallback URLには、設定した `LINE_LOGIN_REDIRECT_URI` と同じURLを登録してください。
+
+### Renderへのデプロイ
+
+GitHubリポジトリをRenderに接続し、Web Serviceとしてデプロイできます。
+
+`render.yaml` を利用できます。LINE LoginとSupabaseに必要な環境変数はRenderのEnvironmentで設定してください。
+
+Googleログインを利用する場合は、Google OAuth用の環境変数も設定する必要があります。
+
+## 注意事項
+
+- 本プロジェクトは個人による趣味開発です。
+- 動作やデータの完全性を保証するものではありません。
+- アカウント情報や認証情報などの秘密情報を公開しないでください。
+- `.env` や各種APIキー、シークレットをGitHubに登録しないでください。
+- 本プロジェクトは既存のゲーム作品の公式サービスではなく、独立した個人制作プロジェクトです。
+
+---
+
+# English
+
+AmongGay-Web is a smartphone-oriented web application designed to assist with managing social deduction games.
+
+It is intended for friends and other groups who gather in person to play. The application supports the flow of a game, from creating and joining rooms to managing roles and tasks during gameplay.
+
+## About the Project
+
+AmongGay-Web is an independently developed hobby project.
+
+It originally started as a tool for playing games with friends and was not created as a commercial service for the general public.
+
+The project is developed and maintained by an individual. Features and specifications may change without prior notice.
+
+## Features
+
+- Create and join game rooms
+- Invite players using room IDs
+- Sign in with LINE or Google
+- Link accounts
+- Guest play
+- Player profile settings
+- Role assignment and management
+- Task assignment and progress tracking
+- Meeting, voting, and game event management
+- Game logs and notifications
+- Smartphone-oriented Progressive Web App (PWA) support
+- Interactive first-time user guide
+
+## How to Play
+
+1. Open the website.
+2. Sign in with LINE or Google, or continue as a guest.
+3. Create a room or join an existing room.
+4. Start the game once all participants have joined.
+5. Follow the on-screen guidance to proceed with the game.
+
+This application is designed as a support tool for in-person play. Participants are expected to follow the agreed rules and use the in-game information and notifications appropriately.
+
+## Supported Environment
+
+- Smartphone web browsers
+- PWA support
+- Internet connection required
+
+## Technologies
+
+- Python
+- FastAPI
+- Supabase
+- WebSocket
+- HTML / CSS / JavaScript
+- LINE Login
+- Google OAuth
+- Progressive Web App (PWA)
+
+## Developer Information
+
+### Run Locally
+
+1. Create a project in Supabase.
+2. Run `supabase/schema.sql` in the SQL Editor.
+3. Copy `.env.example` to `.env` and configure the required environment variables.
+4. Install the dependencies:
+
+```bash
+pip install -r requirements.txt
+```
+
+5. Start the application:
+
+```bash
+uvicorn app.main:app --reload
+```
+
+6. Open `http://127.0.0.1:8000` in your browser.
+
+Register the same URL configured in `LINE_LOGIN_REDIRECT_URI` as the LINE Login callback URL.
+
+### Deploy to Render
+
+Connect the GitHub repository to Render and deploy it as a Web Service.
+
+The included `render.yaml` can be used for deployment. Configure the required LINE Login and Supabase environment variables in Render's Environment settings.
+
+To enable Google sign-in, configure the Google OAuth environment variables as well.
+
+## Notes
+
+- This is an independently developed hobby project.
+- No guarantees are made regarding uninterrupted operation or data integrity.
+- Do not publish account information, credentials, or other sensitive information.
+- Never commit `.env` files, API keys, or secrets to GitHub.
+- This is an independent fan-made project and is not an official service of any existing game.
+
+---
+
+**AmongGay-Web**  
+Independent hobby project
